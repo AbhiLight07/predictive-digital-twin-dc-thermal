@@ -1,0 +1,45 @@
+id,query,source,date,hits_scanned,papers_added
+Q01,server CPU temperature prediction data center machine learning,OpenAlex,2026-11-29,10,4
+Q02,thermal hazard prediction datacenter,OpenAlex,2026-11-29,10,1
+Q03,data center digital twin thermal prediction,OpenAlex,2026-11-29,10,0
+Q04,transfer learning cold start temperature prediction server data center,OpenAlex,2026-11-29,10,2
+Q05,conformalized quantile regression time series forecasting,OpenAlex,2026-11-29,10,2
+Q06,conformal risk control early warning alerting,OpenAlex,2026-11-29,10,1
+Q07,conformal risk control data center thermal,OpenAlex,2026-11-29,10,1
+Q08,adaptive conformal inference distribution shift time series,OpenAlex,2026-11-29,10,4
+Q09,adaptive conformal prediction data center thermal,OpenAlex,2026-11-29,10,0
+Q10,HPC node temperature anomaly prediction uncertainty,OpenAlex,2026-11-29,10,0
+Q11,thermal-aware scheduling prediction uncertainty data center,OpenAlex,2026-11-29,10,0
+Q12,Marconi100 M100 ExaData node temperature,OpenAlex,2026-11-29,10,1
+Q13,Summit supercomputer power thermal dataset,OpenAlex,2026-11-29,10,3
+Q14,Melbourne cloud data center thermal statistical characterization Ilager,OpenAlex,2026-11-29,9,1
+Q15,RC lumped thermal model server CPU temperature,OpenAlex,2026-11-29,10,1
+Q16,persistence baseline time series forecasting evaluation,OpenAlex,2026-11-29,10,1
+Q17,random k-fold leakage time series spatiotemporal forecasting,OpenAlex,2026-11-29,10,1
+Q18,few-shot calibration shrinkage conformal new server temperature,OpenAlex,2026-11-29,10,0
+Q19,exceedance probability thermal capacity planning data center,OpenAlex,2026-11-29,10,0
+Q20,sensor missing dropout graceful degradation data center thermal,OpenAlex,2026-11-29,10,0
+Q21,ASHRAE thermal guidelines data processing environments,OpenAlex,2026-11-29,10,0
+A01,"all:""conformal risk control""",arXiv,2026-11-29,8,1
+A02,"all:""adaptive conformal inference""",arXiv,2026-11-29,8,0
+A03,"all:""conformalized quantile regression""",arXiv,2026-11-29,8,1
+A04,"all:""data center"" AND all:""temperature prediction""",arXiv,2026-11-29,6,3
+A05,"all:""digital twin"" AND all:""data center"" AND all:thermal",arXiv,2026-11-29,6,1
+A06,"all:""thermal"" AND all:""transfer learning"" AND all:""data center""",arXiv,2026-11-29,1,0
+A07,"all:""time series"" AND all:""data leakage"" AND all:forecasting",arXiv,2026-11-29,8,1
+A08,"all:""conformal"" AND all:alerting OR (all:conformal AND all:""early warning"")",arXiv,2026-11-29,8,1
+A09,"all:""Marconi100"" OR all:""ExaData""",arXiv,2026-11-29,8,1
+A10,"all:""conformal"" AND all:""exceedance probability""",arXiv,2026-11-29,1,0
+C_CHAIN_1,forward+backward chain: Thermal Prediction for Efficient Energy Management of Clouds,OpenAlex-Chain,2026-11-29,25,0
+C_CHAIN_2,forward+backward chain: A Data-driven Analysis of a Cloud Data Center: Statistical C,OpenAlex-Chain,2026-11-29,25,0
+C_CHAIN_3,forward+backward chain: One for Many: Transfer Learning for Building HVAC Control,OpenAlex-Chain,2026-11-29,25,0
+C_CHAIN_4,forward+backward chain: A Digital Twin Framework for Liquid-cooled Supercomputers as,OpenAlex-Chain,2026-11-29,25,0
+C_CHAIN_5,forward+backward chain: M100 ExaData: a data collection campaign on the CINECA’s Mar,OpenAlex-Chain,2026-11-29,25,0
+W01,"""conformal risk control"" ""data center"" thermal OR hotspot",search_web,2026-11-29,10,0
+W02,"""server"" ""temperature prediction"" ""transfer learning"" OR ""cold start"" data center",search_web,2026-11-29,10,0
+W03,"""adaptive conformal"" data center OR server thermal shift",search_web,2026-11-29,10,0
+W04,"""Long Term Per-Component Power and Thermal Measurements of the OLCF Summit System"" OSTI",search_web,2026-11-29,5,0
+W05,ASHRAE TC 9.9 thermal guidelines data center recommended allowable temperature range,search_web,2026-11-29,5,0
+W06,k-fold cross-validation time series data leakage server thermal prediction persistence baseline,search_web,2026-11-29,10,0
+W07,"""HazardNet"" Ardebili Bartolini thermal anomaly HPC OR ""Data-driven thermal modeling and forecasting in data centers"" Asgari",search_web,2026-11-29,10,0
+W08,"""Reduced order"" Dowling ""data center"" OR ""GRAAFE"" Molan Bartolini ""exascale"" OR ""Modular digital twin"" Lu",search_web,2026-11-29,7,0

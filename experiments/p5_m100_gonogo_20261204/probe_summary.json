@@ -1,0 +1,221 @@
+{
+  "probe_elapsed_sec": 247.14,
+  "zenodo_7588815_months": [
+    {
+      "key": "20-03.tar",
+      "size_gb": 2.852
+    },
+    {
+      "key": "20-04.tar",
+      "size_gb": 0.196
+    },
+    {
+      "key": "20-05.tar",
+      "size_gb": 6.144
+    },
+    {
+      "key": "20-06.tar",
+      "size_gb": 4.864
+    },
+    {
+      "key": "20-07.tar",
+      "size_gb": 4.264
+    },
+    {
+      "key": "20-08.tar",
+      "size_gb": 3.566
+    },
+    {
+      "key": "20-09.tar",
+      "size_gb": 3.91
+    },
+    {
+      "key": "20-10.tar",
+      "size_gb": 5.016
+    },
+    {
+      "key": "20-11.tar",
+      "size_gb": 7.048
+    },
+    {
+      "key": "20-12.tar",
+      "size_gb": 3.721
+    }
+  ],
+  "zenodo_7541722_rack_count": 50,
+  "zenodo_7541722_sample_rack_mb": [
+    486.2,
+    415.6,
+    474.7,
+    557.0,
+    434.0
+  ],
+  "zenodo_7541722_note": "15-min time-aggregated IPMI/Nagios per-rack tarballs (24.8 GB total; 15 min > 10 min grid)",
+  "tar_20_04_size_mb": 201.01,
+  "tar_20_04_files": 104,
+  "tar_20_04_uncomp_mb": 200.87,
+  "plugins": {
+    "plugin=ipmi_pub": [
+      "metric=ambient",
+      "metric=dimm0_temp",
+      "metric=dimm10_temp",
+      "metric=dimm11_temp",
+      "metric=dimm12_temp",
+      "metric=dimm13_temp",
+      "metric=dimm14_temp",
+      "metric=dimm15_temp",
+      "metric=dimm1_temp",
+      "metric=dimm2_temp",
+      "metric=dimm3_temp",
+      "metric=dimm4_temp",
+      "metric=dimm5_temp",
+      "metric=dimm6_temp",
+      "metric=dimm7_temp",
+      "metric=dimm8_temp",
+      "metric=dimm9_temp",
+      "metric=fan0_0",
+      "metric=fan0_1",
+      "metric=fan1_0",
+      "metric=fan1_1",
+      "metric=fan2_0",
+      "metric=fan2_1",
+      "metric=fan3_0",
+      "metric=fan3_1",
+      "metric=fan_disk_power",
+      "metric=gpu0_core_temp",
+      "metric=gpu0_mem_temp",
+      "metric=gpu1_core_temp",
+      "metric=gpu1_mem_temp"
+    ]
+  },
+  "temp_keys": [
+    "plugin=ipmi_pub/metric=dimm0_temp",
+    "plugin=ipmi_pub/metric=dimm10_temp",
+    "plugin=ipmi_pub/metric=dimm11_temp",
+    "plugin=ipmi_pub/metric=dimm12_temp",
+    "plugin=ipmi_pub/metric=dimm13_temp",
+    "plugin=ipmi_pub/metric=dimm14_temp",
+    "plugin=ipmi_pub/metric=dimm15_temp",
+    "plugin=ipmi_pub/metric=dimm1_temp",
+    "plugin=ipmi_pub/metric=dimm2_temp",
+    "plugin=ipmi_pub/metric=dimm3_temp",
+    "plugin=ipmi_pub/metric=dimm4_temp",
+    "plugin=ipmi_pub/metric=dimm5_temp",
+    "plugin=ipmi_pub/metric=dimm6_temp",
+    "plugin=ipmi_pub/metric=dimm7_temp",
+    "plugin=ipmi_pub/metric=dimm8_temp",
+    "plugin=ipmi_pub/metric=dimm9_temp",
+    "plugin=ipmi_pub/metric=gpu0_core_temp",
+    "plugin=ipmi_pub/metric=gpu0_mem_temp",
+    "plugin=ipmi_pub/metric=gpu1_core_temp",
+    "plugin=ipmi_pub/metric=gpu1_mem_temp",
+    "plugin=ipmi_pub/metric=gpu3_core_temp",
+    "plugin=ipmi_pub/metric=gpu3_mem_temp",
+    "plugin=ipmi_pub/metric=gpu4_core_temp",
+    "plugin=ipmi_pub/metric=gpu4_mem_temp",
+    "plugin=ipmi_pub/metric=p0_core0_temp",
+    "plugin=ipmi_pub/metric=p0_core10_temp",
+    "plugin=ipmi_pub/metric=p0_core11_temp",
+    "plugin=ipmi_pub/metric=p0_core12_temp",
+    "plugin=ipmi_pub/metric=p0_core13_temp",
+    "plugin=ipmi_pub/metric=p0_core14_temp",
+    "plugin=ipmi_pub/metric=p0_core15_temp",
+    "plugin=ipmi_pub/metric=p0_core16_temp",
+    "plugin=ipmi_pub/metric=p0_core17_temp",
+    "plugin=ipmi_pub/metric=p0_core18_temp",
+    "plugin=ipmi_pub/metric=p0_core19_temp",
+    "plugin=ipmi_pub/metric=p0_core1_temp",
+    "plugin=ipmi_pub/metric=p0_core20_temp",
+    "plugin=ipmi_pub/metric=p0_core21_temp",
+    "plugin=ipmi_pub/metric=p0_core22_temp",
+    "plugin=ipmi_pub/metric=p0_core23_temp",
+    "plugin=ipmi_pub/metric=p0_core2_temp",
+    "plugin=ipmi_pub/metric=p0_core3_temp",
+    "plugin=ipmi_pub/metric=p0_core4_temp",
+    "plugin=ipmi_pub/metric=p0_core5_temp",
+    "plugin=ipmi_pub/metric=p0_core6_temp",
+    "plugin=ipmi_pub/metric=p0_core7_temp",
+    "plugin=ipmi_pub/metric=p0_core8_temp",
+    "plugin=ipmi_pub/metric=p0_core9_temp",
+    "plugin=ipmi_pub/metric=p0_vdd_temp",
+    "plugin=ipmi_pub/metric=p1_core0_temp",
+    "plugin=ipmi_pub/metric=p1_core10_temp",
+    "plugin=ipmi_pub/metric=p1_core11_temp",
+    "plugin=ipmi_pub/metric=p1_core12_temp",
+    "plugin=ipmi_pub/metric=p1_core13_temp",
+    "plugin=ipmi_pub/metric=p1_core14_temp",
+    "plugin=ipmi_pub/metric=p1_core15_temp",
+    "plugin=ipmi_pub/metric=p1_core16_temp",
+    "plugin=ipmi_pub/metric=p1_core17_temp",
+    "plugin=ipmi_pub/metric=p1_core18_temp",
+    "plugin=ipmi_pub/metric=p1_core19_temp",
+    "plugin=ipmi_pub/metric=p1_core1_temp",
+    "plugin=ipmi_pub/metric=p1_core20_temp",
+    "plugin=ipmi_pub/metric=p1_core21_temp",
+    "plugin=ipmi_pub/metric=p1_core22_temp",
+    "plugin=ipmi_pub/metric=p1_core23_temp",
+    "plugin=ipmi_pub/metric=p1_core2_temp",
+    "plugin=ipmi_pub/metric=p1_core3_temp",
+    "plugin=ipmi_pub/metric=p1_core4_temp",
+    "plugin=ipmi_pub/metric=p1_core5_temp",
+    "plugin=ipmi_pub/metric=p1_core6_temp",
+    "plugin=ipmi_pub/metric=p1_core7_temp",
+    "plugin=ipmi_pub/metric=p1_core8_temp",
+    "plugin=ipmi_pub/metric=p1_core9_temp",
+    "plugin=ipmi_pub/metric=p1_vdd_temp"
+  ],
+  "load_keys": [],
+  "power_keys": [
+    "plugin=ipmi_pub/metric=fan_disk_power",
+    "plugin=ipmi_pub/metric=p0_io_power",
+    "plugin=ipmi_pub/metric=p0_mem_power",
+    "plugin=ipmi_pub/metric=p0_power",
+    "plugin=ipmi_pub/metric=p1_io_power",
+    "plugin=ipmi_pub/metric=p1_mem_power",
+    "plugin=ipmi_pub/metric=p1_power",
+    "plugin=ipmi_pub/metric=ps0_input_power",
+    "plugin=ipmi_pub/metric=ps1_input_power",
+    "plugin=ipmi_pub/metric=total_power"
+  ],
+  "temp_sample": {
+    "label": "plugin=ipmi_pub/metric=gpu0_core_temp",
+    "rows": 4750221,
+    "columns": [
+      "timestamp",
+      "value",
+      "node"
+    ],
+    "dtypes": {
+      "timestamp": "datetime64[ms, UTC]",
+      "value": "int32",
+      "node": "str"
+    },
+    "time_col": "timestamp",
+    "node_col": "node",
+    "time_min": "2020-04-01 07:19:40",
+    "time_max": "2020-04-04 16:53:00",
+    "span_days": 3.398,
+    "n_nodes": 980,
+    "sample_nodes": [
+      "0",
+      "1",
+      "10",
+      "100",
+      "101",
+      "102",
+      "103",
+      "104"
+    ],
+    "median_dt_sec": 20.0
+  },
+  "load_sample": null,
+  "sync_10min": null,
+  "gates": {
+    "gate1_sync_temp_and_load_cols": false,
+    "gate2_cadence_le_10min": false,
+    "gate3_probe_50_nodes_14_days": false,
+    "gate3_needs_larger_month_over_1gb": false,
+    "gate4_prep_le_2weeks": true
+  },
+  "verdict": "NO-GO"
+}

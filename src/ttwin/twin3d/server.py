@@ -8,6 +8,7 @@ LightGBM models, and the precomputed forecast cache.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections import OrderedDict
@@ -399,6 +400,7 @@ class Twin3DService:
         clusters: Tuple[str, ...] = ("d1", "d2"),
         engine_factory: Optional[Callable[[str], Any]] = None,
         cache_loader: Optional[Callable[[str], Optional[pd.DataFrame]]] = None,
+        alert_policy_path: Optional[Path] = None,
     ):
         self.clusters = clusters
         self._engine_factory = engine_factory or (lambda c: TwinEngine(c))
@@ -406,6 +408,11 @@ class Twin3DService:
         self._indexes: Dict[str, _ClusterIndex] = {}
         self._load_errors: Dict[str, str] = dict(load_errors or {})
         self._live_fc_cache: OrderedDict[Tuple[str, int, int], Dict[str, dict]] = OrderedDict()
+        pol_path = Path(alert_policy_path) if alert_policy_path else (_REPO / "models" / "twin" / "alert_policy_crc.json")
+        self._alert_policy: Optional[dict] = None
+        if pol_path.exists():
+            with open(pol_path, encoding="utf-8") as f:
+                self._alert_policy = json.load(f)
 
         if engines is not None:
             for c, eng in engines.items():
@@ -1230,62 +1237,160 @@ class Twin3DService:
             "fan_horizons": fan_horizons,
         }
 
-    def alerts(self, cluster: str, t_str: str) -> dict:
+    def _lookup_crc_point(self, cluster: str, horizon: int, delta: float) -> dict:
+        if self._alert_policy is None:
+            raise HTTPException(status_code=503, detail="CRC alert policy sidecar not loaded")
+        c_data = self._alert_policy.get("clusters", {}).get(cluster)
+        if not c_data:
+            raise HTTPException(status_code=404, detail=f"No CRC policy for cluster '{cluster}'")
+        h_data = c_data.get("horizons", {}).get(str(horizon))
+        if not h_data:
+            raise HTTPException(status_code=400, detail=f"No CRC policy for horizon {horizon} (expected 6 or 36)")
+        curve = sorted(h_data.get("crc_cqr_1_1", []), key=lambda r: float(r["delta"]))
+        if not curve:
+            raise HTTPException(status_code=503, detail="CRC policy curve is empty")
+        xs = [float(r["delta"]) for r in curve]
+        d_clamped = max(xs[0], min(xs[-1], float(delta)))
+
+        def _interp(field: str) -> float:
+            ys = [float(r[field]) for r in curve]
+            return round(float(np.interp(d_clamped, xs, ys)), 4)
+
+        return {
+            "delta": round(float(delta), 4),
+            "lambda_hat": _interp("lambda_hat"),
+            "alerts_per_host_day": _interp("alerts_per_host_day"),
+            "episode_recall": _interp("episode_recall"),
+            "episode_fnr": _interp("episode_fnr"),
+            "step_precision": _interp("step_precision"),
+        }
+
+    def alert_policy(self, cluster: str, horizon: int = 6) -> dict:
+        cid = "d1" if cluster == "all" else cluster
+        if cid not in self.clusters:
+            raise HTTPException(status_code=400, detail=f"Unknown cluster '{cluster}' (expected d1 or d2)")
+        if horizon not in (6, 36):
+            raise HTTPException(
+                status_code=400,
+                detail=f"CRC alert policy is available only for horizon 6 (+1h) or 36 (+6h), got {horizon}",
+            )
+        if self._alert_policy is None:
+            raise HTTPException(status_code=503, detail="CRC alert policy sidecar not loaded")
+        c_obj = self._alert_policy.get("clusters", {}).get(cid)
+        if not c_obj or str(horizon) not in c_obj.get("horizons", {}):
+            raise HTTPException(status_code=404, detail=f"Missing CRC policy for '{cid}' horizon={horizon}")
+        h_obj = c_obj["horizons"][str(horizon)]
+        return {
+            "cluster": cid,
+            "horizon": horizon,
+            "horizon_label": h_obj.get("horizon_label", f"+{horizon // 6}h"),
+            "verdict": self._alert_policy.get("verdict", "PARTIAL"),
+            "calibration_split": self._alert_policy.get("calibration_split", "val_cal"),
+            "hysteresis_status": self._alert_policy.get("hysteresis_status", ""),
+            "threshold_note": self._alert_policy.get("threshold_note", ""),
+            **h_obj,
+        }
+
+    def alerts(self, cluster: str, t_str: str, mode: str = "fixed", delta: Optional[float] = None) -> dict:
+        if mode not in ("fixed", "crc"):
+            raise HTTPException(status_code=400, detail=f"Invalid alert mode '{mode}' (expected 'fixed' or 'crc')")
+        delta_val: Optional[float] = None
+        if mode == "crc":
+            delta_val = 0.10 if delta is None else float(delta)
+            if not (0.02 <= delta_val <= 0.50):
+                raise HTTPException(status_code=400, detail=f"CRC delta must be in [0.02, 0.50], got {delta_val}")
+
         t_ts = _parse_ts(t_str)
         t_ns = _ts_to_ns(t_ts)
         target_clusters = list(self.clusters) if cluster == "all" else [cluster]
         alerts_out: List[dict] = []
+        margins_meta: Dict[str, dict] = {}
 
         for cid in target_clusters:
             cidx = self.ensure_cluster(cid)
             fc6_map = self._get_forecasts_at_issue_time(cidx, t_ts, t_ns, 6)
             fc36_map = self._get_forecasts_at_issue_time(cidx, t_ts, t_ns, 36)
 
+            lam6, lam36 = 0.0, 0.0
+            if mode == "crc":
+                assert delta_val is not None
+                p6 = self._lookup_crc_point(cid, 6, delta_val)
+                p36 = self._lookup_crc_point(cid, 36, delta_val)
+                lam6 = float(p6["lambda_hat"])
+                lam36 = float(p36["lambda_hat"])
+                margins_meta[cid] = {"6": lam6, "36": lam36}
+
             for h in cidx.hosts:
                 f6 = fc6_map.get(h)
                 f36 = fc36_map.get(h)
+                st = self._host_state_fast(cidx, h, t_ns, t_ts)
+                cur_temp = st["temp_eff"]
                 triggered = []
-                for hz, fc in ((6, f6), (36, f36)):
-                    if fc and fc.get("risk") in ("warning", "critical"):
-                        triggered.append((hz, fc))
+                for hz, fc, lam in ((6, f6, lam6), (36, f36, lam36)):
+                    if not fc:
+                        continue
+                    if mode == "fixed":
+                        if fc.get("risk") in ("warning", "critical"):
+                            triggered.append((hz, fc, 0.0, fc.get("upper"), fc["risk"]))
+                    else:
+                        up = fc.get("upper")
+                        if up is None:
+                            continue
+                        adj_up = float(up) + lam
+                        is_crit = (cur_temp is not None and float(cur_temp) >= cidx.crit_thresh) or (adj_up >= cidx.crit_thresh)
+                        is_warn = adj_up >= cidx.warn_thresh
+                        if is_crit:
+                            triggered.append((hz, fc, lam, adj_up, "critical"))
+                        elif is_warn:
+                            triggered.append((hz, fc, lam, adj_up, "warning"))
                 if not triggered:
                     continue
 
-                # Highest severity, then largest upper bound
+                # Highest severity, then largest adjusted upper bound
                 triggered.sort(
-                    key=lambda item: (1 if item[1]["risk"] == "critical" else 0, item[1].get("upper") or 0.0),
+                    key=lambda item: (1 if item[4] == "critical" else 0, float(item[3]) if item[3] is not None else 0.0),
                     reverse=True,
                 )
-                worst_hz, worst_fc = triggered[0]
-                st = self._host_state_fast(cidx, h, t_ns, t_ts)
+                worst_hz, worst_fc, worst_lam, worst_adj, worst_risk = triggered[0]
                 ly = cidx.layouts[h]
 
-                alerts_out.append({
+                item_out = {
                     "cluster": cid,
                     "id": h,
                     "idx": cidx.host_to_idx[h],
                     **ly,
                     "horizon": worst_hz,
-                    "horizons_triggered": [hz for hz, _ in triggered],
-                    "risk": worst_fc["risk"],
+                    "horizons_triggered": [hz for hz, _, _, _, _ in triggered],
+                    "risk": worst_risk,
                     "point": worst_fc["point"],
                     "lower": worst_fc["lower"],
                     "upper": worst_fc["upper"],
-                    "temp_eff": st["temp_eff"],
+                    "temp_eff": cur_temp,
                     "threshold_warning": _r2(cidx.warn_thresh),
                     "threshold_critical": _r2(cidx.crit_thresh),
-                })
+                }
+                if mode == "crc":
+                    item_out["margin"] = round(worst_lam, 3)
+                    item_out["adj_upper"] = _r2(worst_adj)
+                alerts_out.append(item_out)
 
         alerts_out.sort(
-            key=lambda a: (1 if a["risk"] == "critical" else 0, a.get("upper") or 0.0),
+            key=lambda a: (1 if a["risk"] == "critical" else 0, a.get("adj_upper") if mode == "crc" else (a.get("upper") or 0.0)),
             reverse=True,
         )
-        return {
+        res = {
             "cluster": cluster,
             "time": _to_iso(t_ts),
             "count": len(alerts_out),
             "alerts": alerts_out,
         }
+        if mode == "crc":
+            res["policy"] = {
+                "mode": "crc",
+                "delta": round(float(delta_val), 4),
+                "margins": margins_meta,
+            }
+        return res
 
     def whatif(self, req: WhatIfRequest) -> dict:
         cidx = self.ensure_cluster(req.cluster)
@@ -1465,12 +1570,21 @@ def create_app(
     ):
         return svc.series(cluster=cluster, host=host, start_str=start, end_str=end, horizon=horizon)
 
+    @fastapi_app.get("/api/alert-policy")
+    def api_alert_policy(
+        cluster: str = Query(default="d1"),
+        horizon: int = Query(default=6),
+    ):
+        return svc.alert_policy(cluster=cluster, horizon=horizon)
+
     @fastapi_app.get("/api/alerts")
     def api_alerts(
         cluster: str = Query(default="all"),
         t: str = Query(...),
+        mode: str = Query(default="fixed"),
+        delta: Optional[float] = Query(default=None),
     ):
-        return svc.alerts(cluster=cluster, t_str=t)
+        return svc.alerts(cluster=cluster, t_str=t, mode=mode, delta=delta)
 
     @fastapi_app.post("/api/whatif")
     def api_whatif(req: WhatIfRequest):

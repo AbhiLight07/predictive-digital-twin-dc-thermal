@@ -95,6 +95,9 @@ const state = {
   legendsByCluster: {},
   alertsMap: new Map(),
   lastSingleCompareKey: "",
+  alertMode: "fixed",
+  alertDelta: 0.10,
+  alertPolicyCache: new Map(),
 };
 
 // Camera flight interpolation (zero per-frame allocations)
@@ -134,6 +137,12 @@ const panel = new PanelController({
   onSelectHostKey: (key, fly = true) => selectHostByKey(key, fly),
   onWhatIfChange: (wiReq) => runWhatIf(wiReq),
   onInspectSelected: () => enterAnatomyMode(),
+  onAlertPolicyChange: (mode, delta) => {
+    state.alertMode = mode;
+    state.alertDelta = delta;
+    refreshAlertPolicy();
+    refreshAlertsOnly();
+  },
 });
 
 const hud = new HudController({
@@ -143,10 +152,12 @@ const hud = new HudController({
     hud.buildTimeline(state.meta, c);
     panel.renderProvenance(c);
     refreshLegend();
+    refreshAlertPolicy();
     refreshFrame();
   },
   onHorizonChange: (h) => {
     state.horizon = h;
+    refreshAlertPolicy();
     refreshFrame();
   },
   onColorModeChange: (m) => {
@@ -305,13 +316,49 @@ async function runWhatIf(wiReq) {
   }
 }
 
+async function refreshAlertPolicy() {
+  const cid = state.clusterFilter === "d2" ? "d2" : "d1";
+  const hz = state.horizon === 36 ? 36 : 6;
+  const key = `${cid}|${hz}`;
+  try {
+    let pol = state.alertPolicyCache.get(key);
+    if (!pol) {
+      pol = await api.getAlertPolicy(cid, hz);
+      state.alertPolicyCache.set(key, pol);
+    }
+    panel.updateAlertPolicy(pol, state.alertMode, state.alertDelta);
+  } catch {
+    panel.updateAlertPolicy(null, state.alertMode, state.alertDelta);
+  }
+}
+
+async function refreshAlertsOnly() {
+  const tIso = hud.getCurrentTimeIso();
+  if (!tIso || !state.meta) return;
+  try {
+    const alertsData = await api.getAlerts(state.clusterFilter, tIso, state.alertMode, state.alertDelta);
+    state.alertsMap.clear();
+    for (const a of alertsData.alerts || []) {
+      state.alertsMap.set(`${a.cluster}|${a.id}`, a.risk);
+    }
+    for (const h of state.lastSnapshotHosts) {
+      h.alert_risk = state.alertsMap.get(`${h.cluster}|${h.id}`) || null;
+    }
+    renderCurrentData();
+    panel.updateFleetSummary(state.lastSnapshotHosts, state.horizon);
+    panel.updateAlerts(alertsData);
+  } catch {
+    // Ignore transient alert error
+  }
+}
+
 async function refreshFrame() {
   const tIso = hud.getCurrentTimeIso();
   if (!tIso || !state.meta) return;
 
   try {
     const snapReq = api.getSnapshot(state.clusterFilter, tIso, state.horizon);
-    const alertReq = api.getAlerts(state.clusterFilter, tIso);
+    const alertReq = api.getAlerts(state.clusterFilter, tIso, state.alertMode, state.alertDelta);
     const cmpCluster = state.clusterFilter === "d2" ? "d2" : "d1";
     const cmpReq = state.compareMode && state.horizon > 0
       ? api.getCompare(cmpCluster, tIso, state.horizon)
@@ -578,6 +625,7 @@ async function boot() {
     hud.buildTimeline(meta, state.clusterFilter);
     panel.setMeta(meta, state.clusterFilter);
     refreshLegend();
+    refreshAlertPolicy();
     await refreshFrame();
     statusOverlay.style.display = "none";
     requestAnimationFrame(animate);

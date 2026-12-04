@@ -128,6 +128,24 @@ canvas.mini-chart { width: 100%; height: 68px; border: 1px solid #2b3242; border
   <h3>Fleet & Horizon</h3>
   <div id="fleet-summary" class="box-card"></div>
 
+  <h3>Alert Policy (CRC Risk Dial)</h3>
+  <div id="alert-policy-section" class="box-card">
+    <div class="row" style="margin-bottom:4px;align-items:center;">
+      <span class="label">Policy</span>
+      <select id="sel-alert-mode">
+        <option value="fixed" selected>Fixed CQR (λ=0)</option>
+        <option value="crc">CRC-CQR (1/1)</option>
+      </select>
+    </div>
+    <div class="wi-row">
+      <span>Miss δ</span>
+      <input type="range" id="alert-delta" min="0.05" max="0.50" step="0.01" value="0.10" disabled>
+      <span id="alert-delta-val">0.10</span>
+    </div>
+    <div id="alert-policy-stats"><div class="muted">Loading policy...</div></div>
+    <canvas id="canvas-pareto" class="mini-chart" width="310" height="88"></canvas>
+  </div>
+
   <h3>Alerts (h=1h / h=6h upper bound)</h3>
   <div id="alert-list" class="alert-list box-card"><div class="muted">no alerts</div></div>
 

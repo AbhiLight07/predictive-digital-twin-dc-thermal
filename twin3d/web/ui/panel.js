@@ -26,6 +26,12 @@ export class PanelController {
     this.elAccuracy = document.getElementById("accuracy-panel");
     this.elProvenance = document.getElementById("provenance-unknowns");
     this.elAlerts = document.getElementById("alert-list");
+    this.elAlertMode = document.getElementById("sel-alert-mode");
+    this.elAlertDelta = document.getElementById("alert-delta");
+    this.elAlertDeltaVal = document.getElementById("alert-delta-val");
+    this.elAlertPolicyStats = document.getElementById("alert-policy-stats");
+    this.elCanvasPareto = document.getElementById("canvas-pareto");
+    this.alertPolicyDebounce = null;
     this.elHostTitle = document.getElementById("host-detail-title");
     this.elHostDetail = document.getElementById("host-detail");
     this.elBtnInspect = document.getElementById("btn-inspect-server");
@@ -69,6 +75,26 @@ export class PanelController {
       });
     }
     this._syncSliderLabels();
+
+    if (this.elAlertMode && this.elAlertDelta) {
+      this.elAlertMode.addEventListener("change", () => {
+        const mode = this.elAlertMode.value;
+        this.elAlertDelta.disabled = mode !== "crc";
+        if (this.cb.onAlertPolicyChange) {
+          this.cb.onAlertPolicyChange(mode, Number(this.elAlertDelta.value));
+        }
+      });
+      this.elAlertDelta.addEventListener("input", () => {
+        const dVal = Number(this.elAlertDelta.value);
+        if (this.elAlertDeltaVal) this.elAlertDeltaVal.textContent = dVal.toFixed(2);
+        clearTimeout(this.alertPolicyDebounce);
+        this.alertPolicyDebounce = setTimeout(() => {
+          if (this.cb.onAlertPolicyChange) {
+            this.cb.onAlertPolicyChange(this.elAlertMode.value, dVal);
+          }
+        }, 120);
+      });
+    }
   }
 
   _syncSliderLabels() {
@@ -104,6 +130,26 @@ export class PanelController {
     if (host.ram_used_gb != null) this.elWiRam.value = String(Math.round(host.ram_used_gb));
     if (host.vms != null) this.elWiVms.value = String(Math.round(host.vms));
     this._syncSliderLabels();
+
+    if (this.elAlertMode && this.elAlertDelta) {
+      this.elAlertMode.addEventListener("change", () => {
+        const mode = this.elAlertMode.value;
+        this.elAlertDelta.disabled = mode !== "crc";
+        if (this.cb.onAlertPolicyChange) {
+          this.cb.onAlertPolicyChange(mode, Number(this.elAlertDelta.value));
+        }
+      });
+      this.elAlertDelta.addEventListener("input", () => {
+        const dVal = Number(this.elAlertDelta.value);
+        if (this.elAlertDeltaVal) this.elAlertDeltaVal.textContent = dVal.toFixed(2);
+        clearTimeout(this.alertPolicyDebounce);
+        this.alertPolicyDebounce = setTimeout(() => {
+          if (this.cb.onAlertPolicyChange) {
+            this.cb.onAlertPolicyChange(this.elAlertMode.value, dVal);
+          }
+        }, 120);
+      });
+    }
   }
 
   setMeta(meta, activeCluster = "d1") {
@@ -369,6 +415,112 @@ export class PanelController {
       <div class="badge-warn">${data.note || ""}</div>
     `;
     this._drawSensitivityCurve(this.elCanvasSens, data.sensitivity_curve || []);
+  }
+
+  _interpCrcPoint(curve, delta) {
+    if (!curve || !curve.length) return null;
+    const sorted = [...curve].sort((a, b) => a.delta - b.delta);
+    const d = Math.max(sorted[0].delta, Math.min(sorted[sorted.length - 1].delta, delta));
+    let lo = sorted[0], hi = sorted[sorted.length - 1];
+    for (let i = 0; i < sorted.length - 1; i++) {
+      if (sorted[i].delta <= d && d <= sorted[i + 1].delta) {
+        lo = sorted[i];
+        hi = sorted[i + 1];
+        break;
+      }
+    }
+    const span = hi.delta - lo.delta;
+    const t = span > 1e-9 ? (d - lo.delta) / span : 0;
+    const mix = (k) => lo[k] + t * (hi[k] - lo[k]);
+    return {
+      delta: d,
+      lambda_hat: mix("lambda_hat"),
+      alerts_per_host_day: mix("alerts_per_host_day"),
+      episode_recall: mix("episode_recall"),
+      episode_fnr: mix("episode_fnr"),
+      step_precision: mix("step_precision"),
+    };
+  }
+
+  updateAlertPolicy(policyData, mode = "fixed", delta = 0.10) {
+    if (!this.elAlertPolicyStats || !this.elCanvasPareto) return;
+    if (!policyData) {
+      this.elAlertPolicyStats.innerHTML = '<div class="muted">CRC policy unavailable</div>';
+      return;
+    }
+    const aurc = policyData.aurc || {};
+    const fx = policyData.fixed_cqr || {};
+    const active = mode === "crc" ? this._interpCrcPoint(policyData.crc_cqr_1_1, delta) : fx;
+    const lamStr = active ? `${Number(active.lambda_hat).toFixed(2)}°C` : "--";
+    const aphdStr = active ? `${Number(active.alerts_per_host_day).toFixed(2)}/h/d` : "--";
+    const recStr = active ? `${(Number(active.episode_recall) * 100).toFixed(1)}%` : "--";
+    const fnrStr = active ? `${(Number(active.episode_fnr) * 100).toFixed(1)}%` : "--";
+    const precStr = active ? `${(Number(active.step_precision) * 100).toFixed(1)}%` : "--";
+
+    this.elAlertPolicyStats.innerHTML = `
+      <div class="row"><span class="label">Scope / λ margin</span><span class="val">${(policyData.cluster || "d1").toUpperCase()} ${policyData.horizon_label || "+1h"} · ${lamStr}</span></div>
+      <div class="row"><span class="label">Burden / Ep. recall</span><span class="val">${aphdStr} · ${recStr}</span></div>
+      <div class="row"><span class="label">Ep. FNR / Precision</span><span class="val">${fnrStr} · ${precStr}</span></div>
+      <div class="row"><span class="label">AURC (CRC vs Persist)</span><span class="val">${aurc.crc_cqr_1_1 ?? "--"} vs ${aurc.persistence_crc ?? "--"}</span></div>
+      <div class="badge-warn">${policyData.verdict || "PARTIAL"}: ${policyData.hysteresis_status || "hysteresis disabled"}</div>
+    `;
+    this._drawParetoChart(this.elCanvasPareto, policyData, mode, active);
+  }
+
+  _drawParetoChart(canvas, policyData, mode, activePt) {
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#10131a";
+    ctx.fillRect(0, 0, w, h);
+
+    const crcPts = [...(policyData.crc_cqr_1_1 || [])].sort((a, b) => a.alerts_per_host_day - b.alerts_per_host_day);
+    const perPts = [...(policyData.persistence_crc || [])].sort((a, b) => a.alerts_per_host_day - b.alerts_per_host_day);
+    if (!crcPts.length) return;
+
+    const maxB = Math.max(policyData.aurc?.max_budget || 5.0, 3.0);
+    const clipX = (v) => Math.min(maxB, Math.max(0, v));
+    const xOf = (b) => 16 + (clipX(b) / maxB) * (w - 28);
+    const yOf = (r) => h - 14 - Math.min(1, Math.max(0, r)) * (h - 28);
+
+    // Grid baseline
+    ctx.strokeStyle = "#232a3a";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(16, h - 14);
+    ctx.lineTo(w - 12, h - 14);
+    ctx.stroke();
+
+    // Persistence + CRC curve (dashed gray-orange)
+    if (perPts.length) {
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = "#95a0b5";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      perPts.forEach((p, i) => (i === 0 ? ctx.moveTo(xOf(p.alerts_per_host_day), yOf(p.episode_recall)) : ctx.lineTo(xOf(p.alerts_per_host_day), yOf(p.episode_recall))));
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // CRC-CQR (1/1) curve (solid green)
+    ctx.strokeStyle = "#5ec962";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    crcPts.forEach((p, i) => (i === 0 ? ctx.moveTo(xOf(p.alerts_per_host_day), yOf(p.episode_recall)) : ctx.lineTo(xOf(p.alerts_per_host_day), yOf(p.episode_recall))));
+    ctx.stroke();
+
+    // Active operating marker
+    if (activePt) {
+      ctx.fillStyle = mode === "crc" ? "#fde725" : "#fdae61";
+      ctx.beginPath();
+      ctx.arc(xOf(activePt.alerts_per_host_day), yOf(activePt.episode_recall), 3.8, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = "#b8c2d4";
+    ctx.font = "10px sans-serif";
+    ctx.fillText(`Pareto: CRC (green) vs Persist (dash), 0–${maxB}/h/d`, 6, 10);
   }
 
   _drawSensitivityCurve(canvas, curve) {

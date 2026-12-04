@@ -84,10 +84,21 @@ export class TwinAPI {
     return this._json(url);
   }
 
-  getAlerts(cluster, tIso) {
+  getAlertPolicy(cluster = "d1", horizon = 6) {
     return this._json(
-      `/api/alerts?cluster=${encodeURIComponent(cluster)}&t=${encodeURIComponent(tIso)}`
+      `/api/alert-policy?cluster=${encodeURIComponent(cluster)}&horizon=${horizon}`
     );
+  }
+
+  getAlerts(cluster, tIso, mode = "fixed", delta = null) {
+    let url = `/api/alerts?cluster=${encodeURIComponent(cluster)}&t=${encodeURIComponent(tIso)}`;
+    if (mode && mode !== "fixed") {
+      url += `&mode=${encodeURIComponent(mode)}`;
+      if (delta != null) {
+        url += `&delta=${encodeURIComponent(delta)}`;
+      }
+    }
+    return this._json(url);
   }
 
   postWhatIf(payload) {

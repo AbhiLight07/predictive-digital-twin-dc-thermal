@@ -1,0 +1,108 @@
+{
+  "archive": "20-08.tar.part",
+  "archive_bytes_on_disk": 2692943732,
+  "expected_full_archive_bytes": 3828510720,
+  "size_gb_on_disk": 2.508,
+  "n_tar_files": 127,
+  "uncompressed_gb": 2.512,
+  "plugins": {
+    "plugin=job_table": 1,
+    "plugin=slurm_pub": 20,
+    "plugin=ganglia_pub": 33,
+    "plugin=nagios_pub": 1,
+    "plugin=ipmi_pub": 72
+  },
+  "ganglia_metrics_sample": [
+    "metric=boottime",
+    "metric=bytes_in",
+    "metric=bytes_out",
+    "metric=cpu_aidle",
+    "metric=cpu_idle",
+    "metric=cpu_nice",
+    "metric=cpu_num",
+    "metric=cpu_speed",
+    "metric=cpu_steal",
+    "metric=cpu_system",
+    "metric=cpu_user",
+    "metric=cpu_wio",
+    "metric=disk_free",
+    "metric=disk_total",
+    "metric=gexec",
+    "metric=load_fifteen",
+    "metric=load_five",
+    "metric=load_one",
+    "metric=machine_type",
+    "metric=mem_buffers",
+    "metric=mem_cached",
+    "metric=mem_free",
+    "metric=mem_shared",
+    "metric=mem_total",
+    "metric=os_name",
+    "metric=os_release",
+    "metric=part_max_used",
+    "metric=pkts_in",
+    "metric=pkts_out",
+    "metric=proc_run",
+    "metric=proc_total",
+    "metric=swap_free",
+    "metric=swap_total"
+  ],
+  "p0_core0_temp": {
+    "rows": 46338990,
+    "n_nodes": 387,
+    "time_min": "2020-08-01 00:00:00",
+    "time_max": "2020-08-31 23:59:40",
+    "span_days": 31.0,
+    "median_dt_sec": 20.0
+  },
+  "p1_core0_temp": {
+    "rows": 43526034,
+    "n_nodes": 364,
+    "time_min": "2020-08-01 00:00:00",
+    "time_max": "2020-08-31 23:59:40",
+    "span_days": 31.0,
+    "median_dt_sec": 20.0
+  },
+  "cpu_user": {
+    "rows": 1472689,
+    "n_nodes": 130,
+    "time_min": "2020-08-01 00:00:03",
+    "time_max": "2020-08-31 23:59:59",
+    "span_days": 31.0,
+    "median_dt_sec": 90.0
+  },
+  "cpu_idle": {
+    "rows": 1472689,
+    "n_nodes": 130,
+    "time_min": "2020-08-01 00:00:03",
+    "time_max": "2020-08-31 23:59:59",
+    "span_days": 31.0,
+    "median_dt_sec": 90.0
+  },
+  "load_one": {
+    "rows": 1652924,
+    "n_nodes": 130,
+    "time_min": "2020-08-01 00:00:03",
+    "time_max": "2020-08-31 23:59:58",
+    "span_days": 31.0,
+    "median_dt_sec": 90.0
+  },
+  "synchronized_10min": {
+    "n_nodes": 27,
+    "time_min": "2020-08-01 00:00:00",
+    "time_max": "2020-08-31 23:50:00",
+    "span_days": 30.993,
+    "joined_rows": 30030,
+    "grid_completeness_pct": 24.92,
+    "sample_80_nodes_rows": 30030,
+    "parquet_exported": null
+  },
+  "gates": {
+    "gate1_sync_temp_and_load_cols": true,
+    "gate2_cadence_le_10min": true,
+    "gate3_ge_50_nodes_and_14_days": false,
+    "gate4_prep_le_2_weeks": true
+  },
+  "elapsed_sec": 164.1,
+  "verdict": "NO-GO"
+}

@@ -32,7 +32,21 @@
 
 ---
 
-## 3. Verdict & Recommendation
+## 3. Initial `< 1 GB` Verdict & Recommendation
 
 - **Within `< 1 GB` Rule:** **`NO-GO`** — neither `20-04.tar` (`3.40` days, IPMI-only) nor the `15-min` rack-level anomaly archive (`7541722`) provides `>= 14` days of synchronized `<= 10 min` CPU temperature + CPU load.
-- **Overall Gate Decision:** **`CONDITIONAL GO (Download Approval Needed)`** — external validation on M100 is technically feasible in `<= 2` weeks if the team approves downloading one full production month tarball (`> 1 GB`), specifically **`20-08.tar` (`3.57 GB`)** from Zenodo `7588815`, to verify `ganglia_pub` + `ipmi_pub` overlap before running the C2/C1 pipeline.
+- **Initial Gate Decision:** **`CONDITIONAL GO (Download Approval Needed)`** — approved for probing **`20-08.tar`** (`3.57 GB`) from Zenodo `7588815`.
+
+---
+
+## 4. Approved `20-08.tar` Audit & Final P5 Verdict (`NO-GO`)
+
+- **Archive Inspected:** `20-08.tar.part` (`2.508 GB` streamed out of `3.566 GB`, `127` complete Parquet files extracted before connection reset, containing all `33` `ganglia_pub` metrics and `72` complete `ipmi_pub` metrics including `p0_core0_temp`, `p1_core0_temp`, `ambient`, `total_power`). Evidence: [probe_m100_20_08.py](file:///d:/mainel5/scripts/probe_m100_20_08.py), [probe_20_08_summary.json](file:///d:/mainel5/experiments/p5_m100_gonogo_20261204/probe_20_08_summary.json).
+- **Measured Metrics (`2020-08-01` to `2020-08-31`, `31.0` days):**
+  - `ipmi_pub/p0_core0_temp`: `46,338,990` rows, `387` nodes, `20.0 s` median cadence.
+  - `ipmi_pub/p1_core0_temp`: `43,526,034` rows, `364` nodes, `20.0 s` median cadence.
+  - `ganglia_pub/cpu_user` (and `cpu_idle`, `load_one`): `1,472,689` rows, only **`130` nodes** across the entire cluster, `90.0 s` median cadence.
+- **Synchronized Overlap & Gate 3 Check:**
+  - Single-socket intersection (`p0_core0_temp` ∩ `cpu_user`): **`41` nodes** (`< 50` required).
+  - Dual-socket intersection (`p0_core0_temp` ∩ `p1_core0_temp` ∩ `cpu_user`): **`27` nodes**, `30,030` synchronized 10-min rows (`24.92%` 10-min grid completeness over `30.99` days).
+- **Final P5 Verdict:** **`NO-GO`** — While Gates 1 (`CPU temp + load`), 2 (`20 s / 90 s <= 10 min`), and 4 (standard Parquet) pass, **Gate 3 (`>= 50` synchronized nodes with `<= 10 min` CPU temp + load) FAILS** due to incomplete `ganglia_pub` (`130` nodes) and `p0/p1_core0_temp` (`387/364` nodes) intersection (`27` dual-socket / `41` single-socket nodes, `24.92%` completeness). Do **not** proceed with full M100 external validation; instead focus Phase 3 effort on **Fallback `C1` (`1–6 h` cross-cluster shrinkage onboarding)** and the **Paper Rewrite** (`reports/research_paper_draft.md`).

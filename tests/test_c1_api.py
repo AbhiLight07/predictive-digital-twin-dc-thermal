@@ -7,12 +7,13 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 _REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO / "src"))
 
 from tests.test_twin3d_api import _SyntheticEngine  # noqa: E402
-from ttwin.twin3d.server import Twin3DService, create_app  # noqa: E402
+from ttwin.twin3d.server import OnboardObservation, Twin3DService, create_app  # noqa: E402
 
 
 @pytest.fixture()
@@ -83,6 +84,8 @@ def test_post_onboard_validation_and_missing_prior(c1_client, tmp_path):
         },
     )
     assert r_missing.status_code == 503
+    with pytest.raises(ValidationError):
+        OnboardObservation(cpu_load=30.0, cpu_temperature=float("nan"))
 
 
 def test_get_fingerprints_d1_d2_and_invalid(c1_client):
@@ -127,3 +130,16 @@ def test_get_prometheus_metrics(c1_client):
     assert 'ttwin_alert_active{cluster="d1"' in body
     assert 'ttwin_fingerprint_offset_celsius{cluster="d1"' in body
     assert 'ttwin_fingerprint_offset_celsius{cluster="d2"' in body
+
+    # Metric families in Prometheus 0.0.4 exposition must be contiguous (never interleaved)
+    seen_finished: set[str] = set()
+    active_family: str | None = None
+    for line in body.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        name = line.split("{", 1)[0].split(" ", 1)[0]
+        if name != active_family:
+            assert name not in seen_finished, f"Metric family '{name}' appeared non-contiguously"
+            if active_family is not None:
+                seen_finished.add(active_family)
+            active_family = name

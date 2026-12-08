@@ -18,7 +18,7 @@ RUN pip install --no-cache-dir \
     "scipy>=1.10.0" \
     "pyyaml>=6.0"
 
-COPY pyproject.toml ./
+COPY pyproject.toml README.md ./
 COPY src ./src
 COPY configs ./configs
 COPY scripts/run_twin3d.py ./scripts/run_twin3d.py

@@ -211,7 +211,7 @@ class WhatIfRequest(BaseModel):
 
 class OnboardObservation(BaseModel):
     cpu_load: float = Field(..., ge=0.0, le=100.0)
-    cpu_temperature: float
+    cpu_temperature: float = Field(..., allow_inf_nan=False)
     cores_used: Optional[float] = Field(default=None, ge=0.0)
     ram_used: Optional[float] = Field(default=None, ge=0.0)
     vms: int = Field(default=4, ge=0)
@@ -1800,11 +1800,9 @@ class Twin3DService:
             "# HELP ttwin_clusters_loaded Number of loaded TwinEngine clusters.",
             "# TYPE ttwin_clusters_loaded gauge",
             f"ttwin_clusters_loaded {len(self._indexes)}",
-            "# HELP ttwin_host_temp_celsius Latest observed host CPU temperature in Celsius.",
-            "# TYPE ttwin_host_temp_celsius gauge",
-            "# HELP ttwin_alert_active Latest host threshold breach status (0=normal, 1=warning, 2=critical).",
-            "# TYPE ttwin_alert_active gauge",
         ]
+        temp_lines: List[str] = []
+        alert_lines: List[str] = []
         for cluster, cidx in sorted(self._indexes.items()):
             if not cidx.has_df_index:
                 continue
@@ -1817,23 +1815,39 @@ class Twin3DService:
                     continue
                 temp = float(valid[-1])
                 level = 2 if temp >= cidx.crit_thresh else (1 if temp >= cidx.warn_thresh else 0)
-                lines.append(f'ttwin_host_temp_celsius{{cluster="{cluster}",host="{host}"}} {temp:.2f}')
-                lines.append(f'ttwin_alert_active{{cluster="{cluster}",host="{host}"}} {level}')
+                temp_lines.append(f'ttwin_host_temp_celsius{{cluster="{cluster}",host="{host}"}} {temp:.2f}')
+                alert_lines.append(f'ttwin_alert_active{{cluster="{cluster}",host="{host}"}} {level}')
+
+        if temp_lines:
+            lines.extend([
+                "# HELP ttwin_host_temp_celsius Latest observed host CPU temperature in Celsius.",
+                "# TYPE ttwin_host_temp_celsius gauge",
+                *temp_lines,
+            ])
+        if alert_lines:
+            lines.extend([
+                "# HELP ttwin_alert_active Latest host threshold breach status (0=normal, 1=warning, 2=critical).",
+                "# TYPE ttwin_alert_active gauge",
+                *alert_lines,
+            ])
 
         if self._onboarding_c1 is not None:
-            lines.extend([
-                "# HELP ttwin_fingerprint_offset_celsius C1 24h Empirical-Bayes thermal residual offset in Celsius.",
-                "# TYPE ttwin_fingerprint_offset_celsius gauge",
-            ])
+            fp_lines: List[str] = []
             fp_map = self._onboarding_c1.get("host_fingerprints", {})
             for cluster, key in (("d1", "d1_within_24h"), ("d2", "c1_to_c2_24h")):
                 for row in fp_map.get(key, []):
                     host = str(row.get("host", ""))
                     beta = row.get("beta_hat")
                     if host and beta is not None:
-                        lines.append(
+                        fp_lines.append(
                             f'ttwin_fingerprint_offset_celsius{{cluster="{cluster}",host="{host}"}} {float(beta):.4f}'
                         )
+            if fp_lines:
+                lines.extend([
+                    "# HELP ttwin_fingerprint_offset_celsius C1 24h Empirical-Bayes thermal residual offset in Celsius.",
+                    "# TYPE ttwin_fingerprint_offset_celsius gauge",
+                    *fp_lines,
+                ])
         return "\n".join(lines) + "\n"
 
 

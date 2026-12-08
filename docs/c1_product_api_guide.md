@@ -72,9 +72,9 @@ scrape_configs:
 
 ## 4. Docker Packaging
 
-[`Dockerfile`](file:///d:/mainel5/Dockerfile) + [`.dockerignore`](file:///d:/mainel5/.dockerignore) package the Python 3.11 FastAPI server, `src/`, `twin3d/`, `configs/`, and `models/twin/` while excluding raw datasets (`data/raw`, `data/external`, `data/processed`) and logs. *(Note: the Docker image definition is committed and syntax-checked visually; image build has not been executed locally.)*
+[`Dockerfile`](file:///d:/mainel5/Dockerfile) + [`.dockerignore`](file:///d:/mainel5/.dockerignore) package the Python 3.11 FastAPI server, `src/`, `twin3d/`, `configs/`, and `models/twin/` while excluding data directories and logs (`data/raw`, `data/external`, `data/processed`, `experiments`, `reports`, `docs`). Because `TwinEngine` loads interim parquet telemetry from `data/interim/{dataset1,dataset2}` at startup, mount `data/interim` read-only at runtime. *(Note: the Docker image definition is committed and syntax-checked visually; image build has not been executed locally.)*
 
 ```powershell
 docker build -t ttwin-c1:latest .
-docker run --rm -p 8000:8000 ttwin-c1:latest
+docker run --rm -p 8000:8000 -v "${PWD}/data/interim:/app/data/interim:ro" ttwin-c1:latest
 ```

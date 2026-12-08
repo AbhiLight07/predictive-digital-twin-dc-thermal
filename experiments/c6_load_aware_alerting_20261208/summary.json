@@ -1,0 +1,105 @@
+{
+  "elapsed_sec": 355.3,
+  "test_episodes": [
+    {
+      "cluster": "D1",
+      "horizon": "+1h",
+      "n_episodes": 191
+    },
+    {
+      "cluster": "D1",
+      "horizon": "+6h",
+      "n_episodes": 205
+    },
+    {
+      "cluster": "D2",
+      "horizon": "+1h",
+      "n_episodes": 277
+    },
+    {
+      "cluster": "D2",
+      "horizon": "+6h",
+      "n_episodes": 295
+    }
+  ],
+  "s1_calibration": {
+    "static_f1_within_tol": 8,
+    "rolling_f1_within_tol": 11,
+    "met": true
+  },
+  "s2_prime": {
+    "aurc_wins_vs_both": 1,
+    "aurc_wins_vs_persistence": 1,
+    "settings_ge_20pct_reduction": 1,
+    "details": [
+      {
+        "cluster": "D1",
+        "horizon": "+1h",
+        "0.1": {
+          "f1_aphd": 7.717221410252875,
+          "pers_aphd": 9.070799437443124,
+          "reduction_pct": 14.92
+        },
+        "0.2": {
+          "f1_aphd": 1.9198411604114387,
+          "pers_aphd": 4.0906488707498,
+          "reduction_pct": 53.07
+        },
+        "met_20pct": true
+      },
+      {
+        "cluster": "D1",
+        "horizon": "+6h",
+        "0.1": {
+          "f1_aphd": 6.212903118613654,
+          "pers_aphd": 5.716317477196072,
+          "reduction_pct": -8.69
+        },
+        "0.2": {
+          "f1_aphd": 2.2133683353548106,
+          "pers_aphd": 2.275042783325303,
+          "reduction_pct": 2.71
+        },
+        "met_20pct": false
+      },
+      {
+        "cluster": "D2",
+        "horizon": "+1h",
+        "0.1": {
+          "f1_aphd": 6.101874744167008,
+          "pers_aphd": 5.874744167007778,
+          "reduction_pct": -3.87
+        },
+        "0.2": {
+          "f1_aphd": 3.117740483012689,
+          "pers_aphd": 3.094162914449447,
+          "reduction_pct": -0.76
+        },
+        "met_20pct": false
+      },
+      {
+        "cluster": "D2",
+        "horizon": "+6h",
+        "0.1": {
+          "f1_aphd": 8.743989431968295,
+          "pers_aphd": 9.604755614266843,
+          "reduction_pct": 8.96
+        },
+        "0.2": {
+          "f1_aphd": 4.704095112285337,
+          "pers_aphd": 3.9582562747688246,
+          "reduction_pct": -18.84
+        },
+        "met_20pct": false
+      }
+    ],
+    "met": false
+  },
+  "s3_prime": {
+    "aurc_wins_f1_over_f0": 2,
+    "met": false
+  },
+  "k1_triggered": false,
+  "k2_triggered": true,
+  "verdict": "KILL"
+}

@@ -19,10 +19,11 @@ import numpy as np
 import pandas as pd
 import yaml
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from ttwin.onboarding.shrinkage import SourcePrior, apply_eb_onboarding, fit_eb_onboarding
 from ttwin.twin.engine import TwinEngine
 from ttwin.twin.schema import DataQuality, RiskLevel
 
@@ -206,6 +207,68 @@ class WhatIfRequest(BaseModel):
     hour: Optional[int] = Field(default=None, ge=0, le=23)
     weekday: Optional[int] = Field(default=None, ge=0, le=6)
     include_curve: bool = True
+
+
+class OnboardObservation(BaseModel):
+    cpu_load: float = Field(..., ge=0.0, le=100.0)
+    cpu_temperature: float
+    cores_used: Optional[float] = Field(default=None, ge=0.0)
+    ram_used: Optional[float] = Field(default=None, ge=0.0)
+    vms: int = Field(default=4, ge=0)
+    net_rx: float = Field(default=100000.0, ge=0.0)
+    net_tx: float = Field(default=100000.0, ge=0.0)
+    hour: int = Field(default=12, ge=0, le=23)
+    weekday: int = Field(default=2, ge=0, le=6)
+
+
+class OnboardRequest(BaseModel):
+    cluster: str = "d1"
+    host: Optional[str] = None
+    capacity: Optional[CapacityInput] = None
+    observations: List[OnboardObservation] = Field(..., min_length=1)
+    include_curve: bool = True
+
+
+def _build_planning_wl(
+    cpu_load: float,
+    cores: float,
+    cores_used: float,
+    ram_gb: float,
+    ram_used: float,
+    vms: float,
+    net_rx: float,
+    net_tx: float,
+    hour: int,
+    weekday: int,
+) -> dict:
+    hour_sin = math.sin(2.0 * math.pi * hour / 24.0)
+    hour_cos = math.cos(2.0 * math.pi * hour / 24.0)
+    dow_sin = math.sin(2.0 * math.pi * weekday / 7.0)
+    dow_cos = math.cos(2.0 * math.pi * weekday / 7.0)
+    return {
+        "CPU_Load": cpu_load,
+        "CPU_cores": cores,
+        "CPU_cores_used": cores_used,
+        "Ram": ram_gb,
+        "Ram_Used": ram_used,
+        "No_Of_Running_vms": vms,
+        "Network_RX": net_rx,
+        "Network_TX": net_tx,
+        "hour_sin": hour_sin,
+        "hour_cos": hour_cos,
+        "dow_sin": dow_sin,
+        "dow_cos": dow_cos,
+        "CPU_Load_rmean_6": cpu_load,
+        "CPU_Load_rmean_36": cpu_load,
+        "Ram_Used_rmean_6": ram_used,
+        "Ram_Used_rmean_36": ram_used,
+        "No_Of_Running_vms_rmean_6": vms,
+        "No_Of_Running_vms_rmean_36": vms,
+        "Network_RX_rmean_6": net_rx,
+        "Network_RX_rmean_36": net_rx,
+        "Network_TX_rmean_6": net_tx,
+        "Network_TX_rmean_36": net_tx,
+    }
 
 
 def _load_twin_thresholds(cluster: str) -> Tuple[float, float]:
@@ -401,6 +464,7 @@ class Twin3DService:
         engine_factory: Optional[Callable[[str], Any]] = None,
         cache_loader: Optional[Callable[[str], Optional[pd.DataFrame]]] = None,
         alert_policy_path: Optional[Path] = None,
+        onboarding_path: Optional[Path] = None,
     ):
         self.clusters = clusters
         self._engine_factory = engine_factory or (lambda c: TwinEngine(c))
@@ -413,6 +477,11 @@ class Twin3DService:
         if pol_path.exists():
             with open(pol_path, encoding="utf-8") as f:
                 self._alert_policy = json.load(f)
+        onb_path = Path(onboarding_path) if onboarding_path else (_REPO / "models" / "twin" / "onboarding_priors_c1.json")
+        self._onboarding_c1: Optional[dict] = None
+        if onb_path.exists():
+            with open(onb_path, encoding="utf-8") as f:
+                self._onboarding_c1 = json.load(f)
 
         if engines is not None:
             for c, eng in engines.items():
@@ -1523,6 +1592,250 @@ class Twin3DService:
             "sensitivity_curve": curve,
         }
 
+    @staticmethod
+    def _resolve_capacity(
+        cidx: _ClusterIndex,
+        cluster: str,
+        host: Optional[str],
+        capacity: Optional[CapacityInput],
+    ) -> Tuple[float, float]:
+        cores = cidx.default_cores
+        ram_gb = cidx.default_ram_gb
+        if host:
+            if host not in cidx.statics:
+                raise HTTPException(status_code=404, detail=f"Host '{host}' not found in '{cluster}'")
+            st = cidx.statics[host]
+            cores = float(st.cores)
+            ram_gb = float(st.ram_gb)
+        if capacity:
+            if capacity.cores is not None:
+                cores = float(capacity.cores)
+            if capacity.ram_gb is not None:
+                ram_gb = float(capacity.ram_gb)
+        return cores, ram_gb
+
+    @staticmethod
+    def _predict_planning_raw(
+        cidx: _ClusterIndex,
+        cluster: str,
+        wl_rows: List[dict],
+        cap: dict,
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        eng = cidx.engine
+        plan_info = cidx.models_info.get("planning_0", {})
+        models_dict = getattr(eng, "_models", None)
+        feat_names = plan_info.get("feature_names")
+        if (
+            isinstance(models_dict, dict)
+            and feat_names
+            and f"{cluster}_planning_0_point" in models_dict
+        ):
+            X = np.array(
+                [[row.get(f, 0.0) for f in feat_names] for row in wl_rows],
+                dtype=np.float64,
+            )
+            m_pt = models_dict[f"{cluster}_planning_0_point"]
+            m_lo = models_dict.get(f"{cluster}_planning_0_lower")
+            m_hi = models_dict.get(f"{cluster}_planning_0_upper")
+            pts = np.asarray(m_pt.predict(X), dtype=np.float64)
+            los = np.asarray(m_lo.predict(X), dtype=np.float64) if m_lo is not None else pts.copy()
+            his = np.asarray(m_hi.predict(X), dtype=np.float64) if m_hi is not None else pts.copy()
+            lo_fix = np.minimum(los, his)
+            hi_fix = np.maximum(los, his)
+            return pts, lo_fix, hi_fix
+
+        q_hat_plan = float(plan_info.get("q_hat", 0.0))
+        pts_l, los_l, his_l = [], [], []
+        for wl in wl_rows:
+            cr = eng.whatif(wl, cap)
+            if not cr.get("available", False):
+                raise HTTPException(
+                    status_code=503,
+                    detail=cr.get("error", f"Planning model not available for '{cluster}'"),
+                )
+            lo_raw = float(cr["lower"]) + q_hat_plan
+            hi_raw = float(cr["upper"]) - q_hat_plan
+            if lo_raw > hi_raw:
+                lo_raw, hi_raw = float(cr["lower"]), float(cr["upper"])
+            pts_l.append(float(cr["point"]))
+            los_l.append(lo_raw)
+            his_l.append(hi_raw)
+        return (
+            np.asarray(pts_l, dtype=np.float64),
+            np.asarray(los_l, dtype=np.float64),
+            np.asarray(his_l, dtype=np.float64),
+        )
+
+    def onboard_host(self, req: OnboardRequest) -> dict:
+        cidx = self.ensure_cluster(req.cluster)
+        if self._onboarding_c1 is None:
+            raise HTTPException(status_code=503, detail="C1 onboarding priors artifact not loaded")
+        priors_map = self._onboarding_c1.get("priors", {})
+        if req.cluster not in priors_map:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid cluster '{req.cluster}'. Available priors: {list(priors_map.keys())}",
+            )
+
+        cores, ram_gb = self._resolve_capacity(cidx, req.cluster, req.host, req.capacity)
+        cap = {"CPU_cores": cores, "Ram": ram_gb}
+
+        wl_rows: List[dict] = []
+        y_vals: List[float] = []
+        cores_used_vals, ram_used_vals, vms_vals, rx_vals, tx_vals = [], [], [], [], []
+        for obs in req.observations:
+            cu = float(obs.cores_used) if obs.cores_used is not None else float(cores * obs.cpu_load / 100.0)
+            ru = float(obs.ram_used) if obs.ram_used is not None else float(ram_gb * 0.5)
+            wl_rows.append(
+                _build_planning_wl(
+                    cpu_load=float(obs.cpu_load),
+                    cores=cores,
+                    cores_used=cu,
+                    ram_gb=ram_gb,
+                    ram_used=ru,
+                    vms=float(obs.vms),
+                    net_rx=float(obs.net_rx),
+                    net_tx=float(obs.net_tx),
+                    hour=int(obs.hour),
+                    weekday=int(obs.weekday),
+                )
+            )
+            y_vals.append(float(obs.cpu_temperature))
+            cores_used_vals.append(cu)
+            ram_used_vals.append(ru)
+            vms_vals.append(float(obs.vms))
+            rx_vals.append(float(obs.net_rx))
+            tx_vals.append(float(obs.net_tx))
+
+        burnin_y = np.asarray(y_vals, dtype=np.float64)
+        pts, los, his = self._predict_planning_raw(cidx, req.cluster, wl_rows, cap)
+        prior = SourcePrior(**priors_map[req.cluster])
+        fit_res = fit_eb_onboarding(burnin_y, pts, los, his, prior=prior, mode="eb_adaptive")
+
+        curve: List[dict] = []
+        if req.include_curve:
+            loads = [float(v) for v in range(0, 101, 10)]
+            med_cu = float(np.median(cores_used_vals))
+            med_ru = float(np.median(ram_used_vals))
+            med_vms = float(np.median(vms_vals))
+            med_rx = float(np.median(rx_vals))
+            med_tx = float(np.median(tx_vals))
+            last_obs = req.observations[-1]
+            curve_rows = [
+                _build_planning_wl(
+                    cpu_load=lv,
+                    cores=cores,
+                    cores_used=med_cu,
+                    ram_gb=ram_gb,
+                    ram_used=med_ru,
+                    vms=med_vms,
+                    net_rx=med_rx,
+                    net_tx=med_tx,
+                    hour=int(last_obs.hour),
+                    weekday=int(last_obs.weekday),
+                )
+                for lv in loads
+            ]
+            c_pts, c_los, c_his = self._predict_planning_raw(cidx, req.cluster, curve_rows, cap)
+            cal_pts, cal_los, cal_his = apply_eb_onboarding(c_pts, c_los, c_his, fit_res)
+            for i, lv in enumerate(loads):
+                curve.append({
+                    "cpu_load": lv,
+                    "point": _r2(cal_pts[i]),
+                    "lower": _r2(cal_los[i]),
+                    "upper": _r2(cal_his[i]),
+                })
+
+        return {
+            "cluster": req.cluster,
+            "host": req.host,
+            "n_observations": len(req.observations),
+            "capacity": {"cores": round(cores, 2), "ram_gb": round(ram_gb, 2)},
+            "beta_hat": round(float(fit_res["beta_hat"]), 4),
+            "local_mean": round(float(fit_res["local_mean"]), 4),
+            "w_shrink": round(float(fit_res["w_shrink"]), 4),
+            "m_eff": round(float(fit_res["m_eff"]), 4),
+            "q_hat": round(float(fit_res["q_hat"]), 4),
+            "gamma_conf": round(float(fit_res["gamma_conf"]), 4),
+            "fingerprint_zscore": round(float(fit_res["fingerprint_zscore"]), 3),
+            "health_status": str(fit_res["health_status"]),
+            "source_prior": priors_map[req.cluster],
+            "calibrated_curve": curve,
+            "note": "predictive, correlational - not causal; refresh q_hat on a rolling window after day 7",
+        }
+
+    def onboarding_fingerprints(self, cluster: str = "d1") -> dict:
+        if cluster not in ("d1", "d2"):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid cluster '{cluster}'. Expected 'd1' or 'd2'.",
+            )
+        if self._onboarding_c1 is None:
+            raise HTTPException(status_code=503, detail="C1 onboarding priors artifact not loaded")
+
+        fp_key = "d1_within_24h" if cluster == "d1" else "c1_to_c2_24h"
+        hosts_raw = self._onboarding_c1.get("host_fingerprints", {}).get(fp_key, [])
+        hosts_sorted = sorted(hosts_raw, key=lambda r: float(r.get("beta_hat", 0.0)), reverse=True)
+        counts = {"hot_outlier": 0, "warm": 0, "normal": 0, "cool_outlier": 0}
+        for row in hosts_sorted:
+            st = str(row.get("health_status", "normal"))
+            counts[st] = counts.get(st, 0) + 1
+
+        return {
+            "cluster": cluster,
+            "scenario_key": fp_key,
+            "version": self._onboarding_c1.get("version"),
+            "verdict": self._onboarding_c1.get("verdict"),
+            "spearman_correlations": self._onboarding_c1.get("fingerprint_correlations", []),
+            "summary_counts": counts,
+            "n_hosts": len(hosts_sorted),
+            "hosts": hosts_sorted,
+        }
+
+    def prometheus_metrics(self) -> str:
+        lines: List[str] = [
+            "# HELP ttwin_up Digital Twin service health (1 = up).",
+            "# TYPE ttwin_up gauge",
+            "ttwin_up 1",
+            "# HELP ttwin_clusters_loaded Number of loaded TwinEngine clusters.",
+            "# TYPE ttwin_clusters_loaded gauge",
+            f"ttwin_clusters_loaded {len(self._indexes)}",
+            "# HELP ttwin_host_temp_celsius Latest observed host CPU temperature in Celsius.",
+            "# TYPE ttwin_host_temp_celsius gauge",
+            "# HELP ttwin_alert_active Latest host threshold breach status (0=normal, 1=warning, 2=critical).",
+            "# TYPE ttwin_alert_active gauge",
+        ]
+        for cluster, cidx in sorted(self._indexes.items()):
+            if not cidx.has_df_index:
+                continue
+            for host in cidx.hosts:
+                arr = cidx.host_cols.get(host, {}).get("CPU_Temperature")
+                if arr is None:
+                    continue
+                valid = arr[~np.isnan(arr)]
+                if len(valid) == 0:
+                    continue
+                temp = float(valid[-1])
+                level = 2 if temp >= cidx.crit_thresh else (1 if temp >= cidx.warn_thresh else 0)
+                lines.append(f'ttwin_host_temp_celsius{{cluster="{cluster}",host="{host}"}} {temp:.2f}')
+                lines.append(f'ttwin_alert_active{{cluster="{cluster}",host="{host}"}} {level}')
+
+        if self._onboarding_c1 is not None:
+            lines.extend([
+                "# HELP ttwin_fingerprint_offset_celsius C1 24h Empirical-Bayes thermal residual offset in Celsius.",
+                "# TYPE ttwin_fingerprint_offset_celsius gauge",
+            ])
+            fp_map = self._onboarding_c1.get("host_fingerprints", {})
+            for cluster, key in (("d1", "d1_within_24h"), ("d2", "c1_to_c2_24h")):
+                for row in fp_map.get(key, []):
+                    host = str(row.get("host", ""))
+                    beta = row.get("beta_hat")
+                    if host and beta is not None:
+                        lines.append(
+                            f'ttwin_fingerprint_offset_celsius{{cluster="{cluster}",host="{host}"}} {float(beta):.4f}'
+                        )
+        return "\n".join(lines) + "\n"
+
 
 # ── App factory ──────────────────────────────────────────────────────
 
@@ -1589,6 +1902,21 @@ def create_app(
     @fastapi_app.post("/api/whatif")
     def api_whatif(req: WhatIfRequest):
         return svc.whatif(req)
+
+    @fastapi_app.post("/api/onboard")
+    def api_onboard(req: OnboardRequest):
+        return svc.onboard_host(req)
+
+    @fastapi_app.get("/api/fingerprints")
+    def api_fingerprints(cluster: str = Query(default="d1")):
+        return svc.onboarding_fingerprints(cluster=cluster)
+
+    @fastapi_app.get("/metrics")
+    def api_metrics():
+        return Response(
+            content=svc.prometheus_metrics(),
+            media_type="text/plain; version=0.0.4; charset=utf-8",
+        )
 
     # Conditionally expose /api/simulate only if engine implements simulate
     @fastapi_app.post("/api/simulate")

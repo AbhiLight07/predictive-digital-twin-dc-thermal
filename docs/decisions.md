@@ -22,6 +22,7 @@ All project decisions not covered in the PROJECT_BRIEF.md are logged here with d
 | 2026-11-12 | Evaluation protocol frozen | Frozen protocol with 70/10/20 chronological Split A (36-step embargo), 5-fold GroupKFold Split B, and strict Split C; commit 6909f188 | Agent |
 | 2026-11-24 | Regular 10-min grid alignment in twin serving | `TwinEngine._build_monitoring_features` now calls `fill_missing_timestamps(..., freq="10min")` before lag/rolling computation, and `forecast()` returns `unknown` when stale (>30 min) or when post-gap features are `NaN`, matching `scripts/train_twin_models.py` | Agent |
 | 2026-11-25 | Pre-registered Hotspot-Event Evaluation Protocol | Locked before running evaluation (see details below) | Agent |
+| 2026-12-08 | Proceeded to P4 (3D Alert Policy panel) after P3 verdict was `PARTIAL` ("review before P4") | The P4 risk dial exposes the calibrated alert-burden cost as a research demo while explicitly flagging `PARTIAL` and keeping `(2/3)` hysteresis disabled (`0/8` in P3); UI honesty text added in P8 | Agent / Advisor |
 
 ## Pre-Registered Hotspot-Event Protocol (2026-11-25)
 

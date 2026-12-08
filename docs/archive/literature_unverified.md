@@ -1,3 +1,5 @@
+> **UNVERIFIED — SUPERSEDED BY [`docs/litreview/references.bib`](../litreview/references.bib)**
+
 # Literature Review
 
 Audited literature survey for **Predictive Digital Twin for Data Centre Thermal Management** (`27` numbered entries + errata note).

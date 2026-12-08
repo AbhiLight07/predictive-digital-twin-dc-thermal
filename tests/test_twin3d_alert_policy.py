@@ -85,11 +85,27 @@ def test_p4_frontend_controls_and_offline_invariant():
     assert "updateAlertPolicy" in panel_js and "_drawParetoChart" in panel_js
     assert "onAlertPolicyChange" in main_js and "refreshAlertPolicy" in main_js
 
+    # Verify P8 T1 honesty strings & policy fields
+    assert "delta is the average share of hotspot <strong>episodes</strong> that may be missed, assuming the future resembles the calibration data" in html
+    assert "static vs rolling calibration: guarantees degrade when workloads or seasons change (see weekly drift)" in html
+    assert "thresholds are data-derived percentiles, not vendor limits" in html
+    assert "(2/3) hysteresis disabled: failed in P3" in panel_js
+    assert "Alerts per host per day" in panel_js
+    assert "Step precision" in panel_js
+    policy_block = panel_js.split("updateAlertPolicy(")[1].split("_drawParetoChart(")[0]
+    assert "Number.isFinite" in policy_block
+    assert "undefined" not in policy_block and "NaN" not in policy_block
+
     # Zero CDN / external URLs introduced
     for name, src in (("index.html", html), ("api.js", api_js), ("panel.js", panel_js), ("main.js", main_js)):
         assert "http://" not in src and "https://" not in src, f"External URL found in {name}"
 
-    # Verify frozen P3 JSON sidecar loads cleanly
+    # Verify frozen P3 JSON sidecar loads cleanly with finite metrics
     pol = json.loads((_REPO / "models" / "twin" / "alert_policy_crc.json").read_text(encoding="utf-8"))
     assert pol["verdict"] == "PARTIAL"
     assert set(pol["clusters"].keys()) == {"d1", "d2"}
+    for cl in ("d1", "d2"):
+        for hz in ("6", "36"):
+            for pt in pol["clusters"][cl]["horizons"][hz]["crc_cqr_1_1"]:
+                assert pt["alerts_per_host_day"] is not None
+                assert pt["step_precision"] is not None

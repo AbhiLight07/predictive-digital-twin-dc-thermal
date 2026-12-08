@@ -451,18 +451,26 @@ export class PanelController {
     const aurc = policyData.aurc || {};
     const fx = policyData.fixed_cqr || {};
     const active = mode === "crc" ? this._interpCrcPoint(policyData.crc_cqr_1_1, delta) : fx;
-    const lamStr = active ? `${Number(active.lambda_hat).toFixed(2)}°C` : "--";
-    const aphdStr = active ? `${Number(active.alerts_per_host_day).toFixed(2)}/h/d` : "--";
-    const recStr = active ? `${(Number(active.episode_recall) * 100).toFixed(1)}%` : "--";
-    const fnrStr = active ? `${(Number(active.episode_fnr) * 100).toFixed(1)}%` : "--";
-    const precStr = active ? `${(Number(active.step_precision) * 100).toFixed(1)}%` : "--";
+    const fmtNum = (val, digits, mult = 1, suffix = "") => {
+      const n = Number(val);
+      return Number.isFinite(n) ? `${(n * mult).toFixed(digits)}${suffix}` : "--";
+    };
+    const lamStr = active ? fmtNum(active.lambda_hat, 2, 1, "°C") : "--";
+    const aphdStr = active ? fmtNum(active.alerts_per_host_day, 2, 1, "/h/d") : "--";
+    const recStr = active ? fmtNum(active.episode_recall, 1, 100, "%") : "--";
+    const fnrStr = active ? fmtNum(active.episode_fnr, 1, 100, "%") : "--";
+    const precStr = active ? fmtNum(active.step_precision, 1, 100, "%") : "--";
+    const crcAurc = Number.isFinite(Number(aurc.crc_cqr_1_1)) ? Number(aurc.crc_cqr_1_1).toFixed(4) : "--";
+    const perAurc = Number.isFinite(Number(aurc.persistence_crc)) ? Number(aurc.persistence_crc).toFixed(4) : "--";
+    const verdict = policyData.verdict ? String(policyData.verdict) : "UNKNOWN";
 
     this.elAlertPolicyStats.innerHTML = `
       <div class="row"><span class="label">Scope / λ margin</span><span class="val">${(policyData.cluster || "d1").toUpperCase()} ${policyData.horizon_label || "+1h"} · ${lamStr}</span></div>
-      <div class="row"><span class="label">Burden / Ep. recall</span><span class="val">${aphdStr} · ${recStr}</span></div>
-      <div class="row"><span class="label">Ep. FNR / Precision</span><span class="val">${fnrStr} · ${precStr}</span></div>
-      <div class="row"><span class="label">AURC (CRC vs Persist)</span><span class="val">${aurc.crc_cqr_1_1 ?? "--"} vs ${aurc.persistence_crc ?? "--"}</span></div>
-      <div class="badge-warn">${policyData.verdict || "PARTIAL"}: ${policyData.hysteresis_status || "hysteresis disabled"}</div>
+      <div class="row"><span class="label">Alerts per host per day</span><span class="val">${aphdStr}</span></div>
+      <div class="row"><span class="label">Ep. recall / Ep. FNR</span><span class="val">${recStr} · ${fnrStr}</span></div>
+      <div class="row"><span class="label">Step precision</span><span class="val">${precStr}</span></div>
+      <div class="row"><span class="label">AURC (CRC vs Persist)</span><span class="val">${crcAurc} vs ${perAurc}</span></div>
+      <div class="badge-warn" id="alert-policy-verdict-badge">${verdict} · (2/3) hysteresis disabled: failed in P3</div>
     `;
     this._drawParetoChart(this.elCanvasPareto, policyData, mode, active);
   }

@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: predictive-digital-twin-3d
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: TTWIN_DEMO_MODE
+        value: auto

@@ -27,6 +27,8 @@ COPY models/twin ./models/twin
 
 RUN pip install --no-cache-dir --no-deps -e .
 
+ENV TTWIN_DEMO_MODE=auto
+
 EXPOSE 8000
 
-CMD ["python", "scripts/run_twin3d.py", "--host", "0.0.0.0", "--port", "8000", "--no-browser"]
+CMD ["sh", "-c", "python scripts/run_twin3d.py --host 0.0.0.0 --port ${PORT:-8000} --no-browser"]

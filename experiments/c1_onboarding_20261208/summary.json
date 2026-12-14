@@ -1,0 +1,74 @@
+{
+  "elapsed_sec": 635.1,
+  "priors": {
+    "d1": {
+      "tau2": 34.426832597573025,
+      "sigma2": 8.197691045298972,
+      "rho": 0.9384726512250424,
+      "q_src": 1.852980557963292,
+      "alpha": 0.1,
+      "n0_eff": 12.0
+    },
+    "d2": {
+      "tau2": 30.981639183952556,
+      "sigma2": 5.770365402431448,
+      "rho": 0.8980945493233695,
+      "q_src": 0.6843439410954844,
+      "alpha": 0.1,
+      "n0_eff": 12.0
+    }
+  },
+  "fingerprint_correlations": [
+    {
+      "scenario": "D1->D1 (Split B)",
+      "budget_h": 6,
+      "n_hosts": 81,
+      "spearman_rho": 0.8646,
+      "p_value": 2.489926593845209e-25
+    },
+    {
+      "scenario": "D1->D1 (Split B)",
+      "budget_h": 24,
+      "n_hosts": 81,
+      "spearman_rho": 0.8814,
+      "p_value": 1.8952968424018918e-27
+    },
+    {
+      "scenario": "C1->C2",
+      "budget_h": 6,
+      "n_hosts": 59,
+      "spearman_rho": 0.6607,
+      "p_value": 1.241610386351853e-08
+    },
+    {
+      "scenario": "C1->C2",
+      "budget_h": 24,
+      "n_hosts": 59,
+      "spearman_rho": 0.6471,
+      "p_value": 3.0607439395013115e-08
+    },
+    {
+      "scenario": "C2->C1",
+      "budget_h": 6,
+      "n_hosts": 81,
+      "spearman_rho": 0.8893,
+      "p_value": 1.466552930410511e-28
+    },
+    {
+      "scenario": "C2->C1",
+      "budget_h": 24,
+      "n_hosts": 81,
+      "spearman_rho": 0.8913,
+      "p_value": 7.345636429789483e-29
+    }
+  ],
+  "criteria": {
+    "s1_within_cluster_no_harm": false,
+    "s2_cross_cluster_bidirectional_6h_ge_35pct": true,
+    "s3_coverage_85_95_by_24_72h": true,
+    "s4_fingerprint_spearman_ge_0_60": true,
+    "k1_triggered": false,
+    "k2_triggered": false
+  },
+  "verdict": "PARTIAL"
+}

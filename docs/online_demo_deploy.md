@@ -36,12 +36,14 @@ docker run --rm -p 8000:8000 -e TTWIN_DATA_ROOT=/app/data/demo -v "${PWD}/data/d
 
 ---
 
-## 2. Live Viva Demo Script (`POST /api/onboard`)
+## 2. Live Viva Demo Script (`POST /api/onboard`) & 3D Panel Hook
 
-Run this while your local or cloud Twin3D URL is open to demonstrate **real-time C1 server onboarding** on live CPU telemetry:
+Run this while your local or cloud Twin3D URL is open to demonstrate **real-time C1 server onboarding** on live CPU telemetry (including an optional brief CPU load burst):
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/demo_onboard_laptop.py --url "http://127.0.0.1:8000" --cluster d1 --samples 6 --simulate-offset 10.0
+.\.venv\Scripts\python.exe scripts/demo_onboard_laptop.py --url "http://127.0.0.1:8000" --cluster d1 --samples 6 --simulate-offset 10.0 --cpu-spike-sec 3
 ```
+
+Then in the Twin3D right-hand **C1 Onboarding & Fingerprints** panel, select **`Latest live API / laptop`** and click **Calibrate** to pull `GET /api/onboard/latest`, render the calibrated `0–100%` CQR load curve, and project the live onboarded machine onto the 3D Ghost Server.
 
 If OS thermal sensors require administrator access (common on Windows), the script uses live `psutil` CPU/RAM load + an explicit `+10.0°C` simulated thermal offset and prints the `source=...` tag transparently alongside the shrunk `beta_hat`, `q_hat`, `health_status`, and calibrated `0–100%` load curve.

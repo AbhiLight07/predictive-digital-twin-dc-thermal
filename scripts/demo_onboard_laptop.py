@@ -7,9 +7,12 @@ import argparse
 import datetime as dt
 import json
 import os
+import socket
+import subprocess
+import sys
 import time
 import urllib.request
-from typing import Callable, Dict, List, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 
 def _read_sample(simulate_offset: float, force_simulated: bool) -> Tuple[dict, str]:
@@ -23,7 +26,7 @@ def _read_sample(simulate_offset: float, force_simulated: bool) -> Tuple[dict, s
         try:
             import psutil  # type: ignore
 
-            cpu_load = float(psutil.cpu_percent(interval=0.1))
+            cpu_load = float(psutil.cpu_percent(interval=0.2))
             mem = psutil.virtual_memory()
             ram_used = round(mem.used / (1024**3), 2)
             n_cores = psutil.cpu_count(logical=True) or os.cpu_count() or 8
@@ -76,17 +79,42 @@ def collect_observations(
     return obs, last_src
 
 
+def _spawn_cpu_burst_workers(duration_sec: float) -> List[subprocess.Popen]:
+    """Spawn bounded multi-core worker subprocesses for a brief, self-terminating CPU burst."""
+    dur = max(0.1, min(15.0, float(duration_sec)))
+    n_workers = min(4, max(1, (os.cpu_count() or 4) // 2))
+    code = (
+        "import math, time; end = time.perf_counter() + "
+        f"{dur:.2f}; x = 0.0; i = 1\n"
+        "while time.perf_counter() < end:\n"
+        "    x += math.sin(i * 0.01) * math.cos(i * 0.02); i += 1\n"
+    )
+    procs: List[subprocess.Popen] = []
+    for _ in range(n_workers):
+        procs.append(
+            subprocess.Popen(
+                [sys.executable, "-c", code],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        )
+    return procs
+
+
 def submit_onboarding(
     base_url: str,
     cluster: str,
     observations: List[dict],
     post_fn: Callable[[str, dict], dict] | None = None,
+    label: Optional[str] = None,
 ) -> dict:
-    payload = {
+    payload: Dict[str, object] = {
         "cluster": cluster,
         "observations": observations,
         "include_curve": True,
     }
+    if label:
+        payload["label"] = label
     endpoint = base_url.rstrip("/") + "/api/onboard"
     if post_fn is not None:
         return post_fn("/api/onboard", payload)
@@ -109,16 +137,35 @@ def main() -> None:
     parser.add_argument("--interval-sec", type=float, default=0.5, help="Delay between samples in seconds")
     parser.add_argument("--simulate-offset", type=float, default=10.0, help="Simulated thermal offset (degC) when OS sensor is unavailable")
     parser.add_argument("--simulate", action="store_true", help="Force synthetic telemetry instead of psutil")
+    parser.add_argument("--host-label", default=None, help="Optional host label (defaults to local hostname)")
+    parser.add_argument("--cpu-spike-sec", type=float, default=0.0, help="Optional CPU burst duration (seconds) while sampling")
     args = parser.parse_args()
 
-    obs, src = collect_observations(
-        samples=args.samples,
-        interval_sec=args.interval_sec,
-        simulate_offset=args.simulate_offset,
-        force_simulated=args.simulate,
-    )
-    print(f"Collected {len(obs)} observations (source={src}). Sending to {args.url}/api/onboard ...")
-    res = submit_onboarding(args.url, args.cluster, obs)
+    burst_procs: List[subprocess.Popen] = []
+    try:
+        if args.cpu_spike_sec > 0:
+            burst_procs = _spawn_cpu_burst_workers(args.cpu_spike_sec)
+            print(f"Running {args.cpu_spike_sec:.1f}s local CPU burst across {len(burst_procs)} workers during sampling...")
+            time.sleep(0.15)
+
+        obs, src = collect_observations(
+            samples=args.samples,
+            interval_sec=args.interval_sec,
+            simulate_offset=args.simulate_offset,
+            force_simulated=args.simulate,
+        )
+    finally:
+        for p in burst_procs:
+            if p.poll() is None:
+                p.terminate()
+            try:
+                p.wait(timeout=2.0)
+            except Exception:
+                pass
+
+    host_label = args.host_label or f"live-{socket.gethostname()}"
+    print(f"Collected {len(obs)} observations for '{host_label}' (source={src}). Sending to {args.url}/api/onboard ...")
+    res = submit_onboarding(args.url, args.cluster, obs, label=host_label)
 
     print(
         f"Onboarded on {res['cluster'].upper()} prior | beta_hat={res['beta_hat']:+.2f} C | "

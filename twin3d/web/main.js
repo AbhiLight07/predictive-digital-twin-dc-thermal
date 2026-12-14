@@ -98,6 +98,7 @@ const state = {
   alertMode: "fixed",
   alertDelta: 0.10,
   alertPolicyCache: new Map(),
+  fingerprintsCache: new Map(),
 };
 
 // Camera flight interpolation (zero per-frame allocations)
@@ -143,6 +144,7 @@ const panel = new PanelController({
     refreshAlertPolicy();
     refreshAlertsOnly();
   },
+  onRunC1Onboard: (opts) => runC1Onboard(opts),
 });
 
 const hud = new HudController({
@@ -153,6 +155,7 @@ const hud = new HudController({
     panel.renderProvenance(c);
     refreshLegend();
     refreshAlertPolicy();
+    refreshFingerprints();
     refreshFrame();
   },
   onHorizonChange: (h) => {
@@ -329,6 +332,109 @@ async function refreshAlertPolicy() {
     panel.updateAlertPolicy(pol, state.alertMode, state.alertDelta);
   } catch {
     panel.updateAlertPolicy(null, state.alertMode, state.alertDelta);
+  }
+}
+
+async function refreshFingerprints() {
+  const cid = state.clusterFilter === "d2" ? "d2" : "d1";
+  try {
+    let fp = state.fingerprintsCache.get(cid);
+    if (!fp) {
+      fp = await api.getFingerprints(cid);
+      state.fingerprintsCache.set(cid, fp);
+    }
+    const activeHosts = new Set((state.meta?.clusters?.[cid]?.hosts || []).map((h) => h.id));
+    panel.updateFingerprints(fp, activeHosts);
+  } catch {
+    panel.updateFingerprints(null);
+  }
+}
+
+async function runC1Onboard({ source = "selected", budget = 36 } = {}) {
+  try {
+    if (source === "live_api") {
+      const latest = await api.getLatestOnboard();
+      if (!latest.available || !latest.result) {
+        panel.updateC1OnboardResult({ error: "No live API onboarding posted yet (run demo_onboard_laptop.py)." });
+        return;
+      }
+      const res = latest.result;
+      panel.updateC1OnboardResult(res, "live-api");
+      _projectC1Ghost(res.cluster || "d1", null, res);
+      return;
+    }
+
+    let cid = state.clusterFilter === "d2" ? "d2" : "d1";
+    let hostId = state.meta?.clusters?.[cid]?.hosts?.[0]?.id || null;
+    if (state.selectedHostKey) {
+      const [c, id] = state.selectedHostKey.split("|");
+      cid = c;
+      hostId = id;
+    }
+    if (!hostId) {
+      panel.updateC1OnboardResult({ error: "Select a server first." });
+      return;
+    }
+
+    const endIso = hud.getCurrentTimeIso();
+    const startIso = new Date(Date.parse(endIso) - 24 * 3600 * 1000).toISOString().replace(".000Z", "Z");
+    const series = await api.getSeries(cid, hostId, startIso, endIso, 6);
+    const shiftDeg = source === "shifted" ? 8 : 0;
+    const obsAll = [];
+    const nPts = (series.times || []).length;
+    for (let i = 0; i < nPts; i++) {
+      const yVal = series.actual?.[i];
+      if (yVal == null || Number.isNaN(Number(yVal))) continue;
+      const ld = series.load?.[i] != null && !Number.isNaN(Number(series.load[i])) ? Number(series.load[i]) : 35;
+      const dt = new Date(series.times[i]);
+      const hr = Number.isNaN(dt.getTime()) ? 12 : dt.getUTCHours();
+      const wd = Number.isNaN(dt.getTime()) ? 2 : (dt.getUTCDay() + 6) % 7;
+      obsAll.push({
+        cpu_load: Math.min(100, Math.max(0, ld)),
+        cpu_temperature: Number((Number(yVal) + shiftDeg).toFixed(2)),
+        vms: 4,
+        hour: hr,
+        weekday: wd,
+      });
+    }
+    if (obsAll.length === 0) {
+      panel.updateC1OnboardResult({ error: "No valid observations in 24h window for this host." });
+      return;
+    }
+    const trimmed = obsAll.slice(-Math.max(1, budget));
+    const targetHost = source === "shifted" ? null : hostId;
+    const label = source === "shifted" ? `${hostId} (+8°C bay)` : hostId;
+    const res = await api.postOnboard({
+      cluster: cid,
+      host: targetHost,
+      observations: trimmed,
+      include_curve: true,
+    });
+    panel.updateC1OnboardResult({ ...res, host: label }, label);
+    _projectC1Ghost(cid, targetHost, res);
+  } catch (err) {
+    panel.updateC1OnboardResult({ error: err.message });
+  }
+}
+
+function _projectC1Ghost(cluster, hostId, res) {
+  const curve = res?.calibrated_curve || [];
+  const mid = curve.find((c) => Number(c.cpu_load) === 50) || curve[Math.floor(curve.length / 2)];
+  if (!mid) return;
+  const ghostPayload = {
+    point: mid.point,
+    lower: mid.lower,
+    upper: mid.upper,
+    risk: res.health_status === "hot_outlier" ? "critical" : (res.health_status === "warm" ? "warning" : "normal"),
+  };
+  const leg = state.legendsByCluster[cluster];
+  if (hostId && fleet.hostByKey.has(`${cluster}|${hostId}`)) {
+    const h = fleet.hosts[fleet.hostByKey.get(`${cluster}|${hostId}`)];
+    fleet.updateGhost(true, { x: h.x + 0.56, y: h.y, z: h.z }, ghostPayload, leg);
+  } else {
+    const bayX = cluster === "d1" ? 3.8 : 2.9;
+    const bayZ = cluster === "d1" ? 0.0 : -4.0;
+    fleet.updateGhost(true, { x: bayX, y: 0.45, z: bayZ }, ghostPayload, leg);
   }
 }
 
@@ -626,6 +732,7 @@ async function boot() {
     panel.setMeta(meta, state.clusterFilter);
     refreshLegend();
     refreshAlertPolicy();
+    refreshFingerprints();
     await refreshFrame();
     statusOverlay.style.display = "none";
     requestAnimationFrame(animate);

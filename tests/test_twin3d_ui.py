@@ -436,6 +436,15 @@ def test_panel_no_undefined_nan_null_across_views(tmp_path):
             page.wait_for_timeout(350)
             _assert_panel_clean(page, "what-if")
 
+            # 4b. C1 Onboarding & Fingerprints view
+            page.select_option("#sel-c1-source", "shifted")
+            page.select_option("#sel-c1-budget", "36")
+            page.click("#btn-c1-onboard")
+            page.wait_for_timeout(450)
+            c1_txt = _assert_panel_clean(page, "c1-onboard")
+            assert "shrunk β / w" in c1_txt.lower()
+            assert "50% load band" in c1_txt.lower()
+
             # 5. Anatomy view
             page.click("#btn-inspect-server")
             page.wait_for_function("() => window.__twin3d.getStats().anatomyMode === true", timeout=10000)

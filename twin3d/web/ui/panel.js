@@ -52,6 +52,15 @@ export class PanelController {
     this.elWiResult = document.getElementById("whatif-result");
     this.elCanvasSens = document.getElementById("canvas-sensitivity");
 
+    // C1 Onboarding & Fingerprints controls
+    this.elC1FpSummary = document.getElementById("c1-fp-summary");
+    this.elC1FpList = document.getElementById("c1-fp-list");
+    this.elC1Source = document.getElementById("sel-c1-source");
+    this.elC1Budget = document.getElementById("sel-c1-budget");
+    this.elBtnC1Onboard = document.getElementById("btn-c1-onboard");
+    this.elC1Result = document.getElementById("c1-onboard-result");
+    this.elCanvasC1Curve = document.getElementById("canvas-c1-curve");
+
     this._bindEvents();
   }
 
@@ -95,6 +104,17 @@ export class PanelController {
         }, 120);
       });
     }
+
+    if (this.elBtnC1Onboard) {
+      this.elBtnC1Onboard.addEventListener("click", () => this._triggerC1Onboard());
+    }
+    if (this.elC1Source) {
+      this.elC1Source.addEventListener("change", () => {
+        if (this.elC1Budget) {
+          this.elC1Budget.disabled = this.elC1Source.value === "live_api";
+        }
+      });
+    }
   }
 
   _syncSliderLabels() {
@@ -130,26 +150,6 @@ export class PanelController {
     if (host.ram_used_gb != null) this.elWiRam.value = String(Math.round(host.ram_used_gb));
     if (host.vms != null) this.elWiVms.value = String(Math.round(host.vms));
     this._syncSliderLabels();
-
-    if (this.elAlertMode && this.elAlertDelta) {
-      this.elAlertMode.addEventListener("change", () => {
-        const mode = this.elAlertMode.value;
-        this.elAlertDelta.disabled = mode !== "crc";
-        if (this.cb.onAlertPolicyChange) {
-          this.cb.onAlertPolicyChange(mode, Number(this.elAlertDelta.value));
-        }
-      });
-      this.elAlertDelta.addEventListener("input", () => {
-        const dVal = Number(this.elAlertDelta.value);
-        if (this.elAlertDeltaVal) this.elAlertDeltaVal.textContent = dVal.toFixed(2);
-        clearTimeout(this.alertPolicyDebounce);
-        this.alertPolicyDebounce = setTimeout(() => {
-          if (this.cb.onAlertPolicyChange) {
-            this.cb.onAlertPolicyChange(this.elAlertMode.value, dVal);
-          }
-        }, 120);
-      });
-    }
   }
 
   setMeta(meta, activeCluster = "d1") {
@@ -561,5 +561,141 @@ export class PanelController {
     ctx.fillStyle = "#aaa";
     ctx.font = "10px sans-serif";
     ctx.fillText("CPU load sensitivity (0–100%)", 6, 11);
+  }
+
+  _triggerC1Onboard() {
+    if (!this.cb.onRunC1Onboard) return;
+    const source = this.elC1Source ? this.elC1Source.value : "selected";
+    const budget = this.elC1Budget ? parseInt(this.elC1Budget.value, 10) : 36;
+    this.cb.onRunC1Onboard({ source, budget });
+  }
+
+  updateFingerprints(fpData, activeHostIds = null) {
+    if (!this.elC1FpSummary || !this.elC1FpList) return;
+    if (!fpData || !Array.isArray(fpData.hosts)) {
+      this.elC1FpSummary.innerHTML = '<div class="muted">C1 fingerprints unavailable</div>';
+      this.elC1FpList.innerHTML = "";
+      return;
+    }
+    const counts = fpData.summary_counts || {};
+    const cid = fpData.cluster || "d1";
+    const corrKey = cid === "d2" ? "C1->C2" : "D1->D1";
+    const corrRow = (fpData.spearman_correlations || []).find(
+      (r) => r.scenario === corrKey && Number(r.budget_hours) === 24
+    );
+    const rhoStr = corrRow && Number.isFinite(Number(corrRow.spearman_rho))
+      ? Number(corrRow.spearman_rho).toFixed(2)
+      : "--";
+
+    this.elC1FpSummary.innerHTML = `
+      <div class="row"><span class="label">Scope / 24h Spearman ρ</span><span class="val">${cid.toUpperCase()} (n=${fpData.n_hosts ?? 0}) · ρ=${rhoStr}</span></div>
+      <div class="row"><span class="label">Hot / Warm / Cool</span><span class="val">${counts.hot_outlier ?? 0} hot · ${counts.warm ?? 0} warm · ${counts.cool_outlier ?? 0} cool</span></div>
+    `;
+
+    const pool = activeHostIds && activeHostIds.size > 0
+      ? fpData.hosts.filter((h) => activeHostIds.has(h.host))
+      : fpData.hosts;
+    const displayPool = pool.length > 0 ? pool : fpData.hosts;
+    const topHot = displayPool.slice(0, 4);
+    const topCool = displayPool.slice(-2).reverse();
+    const seen = new Set();
+    const picks = [];
+    for (const row of [...topHot, ...topCool]) {
+      if (row && row.host && !seen.has(row.host)) {
+        seen.add(row.host);
+        picks.push(row);
+      }
+    }
+
+    this.elC1FpList.innerHTML = picks
+      .map((r) => {
+        const st = r.health_status || "normal";
+        const cls = st === "hot_outlier" ? "critical" : (st === "warm" ? "warning" : "");
+        const bVal = Number(r.beta_hat);
+        const bStr = Number.isFinite(bVal) ? `${bVal >= 0 ? "+" : ""}${bVal.toFixed(2)}°C` : "--";
+        return `<div class="alert-item ${cls}" style="border-left:3px solid ${st === "cool_outlier" ? "#3b528b" : (cls === "critical" ? "#d7191c" : (cls === "warning" ? "#fdae61" : "#5ec962"))};background:rgba(28,34,48,0.65);" data-cluster="${cid}" data-id="${r.host}">
+          <strong>${r.host}</strong> — β=${bStr} (${st})
+        </div>`;
+      })
+      .join("");
+
+    this.elC1FpList.querySelectorAll(".alert-item").forEach((el) => {
+      el.addEventListener("click", () => {
+        this.cb.onSelectHostKey(`${el.dataset.cluster}|${el.dataset.id}`, true);
+      });
+    });
+  }
+
+  updateC1OnboardResult(data, sourceLabel = "") {
+    if (!this.elC1Result) return;
+    if (!data) {
+      this.elC1Result.innerHTML = '<div class="muted">No onboarding calibration run yet.</div>';
+      return;
+    }
+    if (data.error) {
+      this.elC1Result.innerHTML = `<span class="badge-warn">${data.error}</span>`;
+      return;
+    }
+    const betaNum = Number(data.beta_hat);
+    const betaStr = Number.isFinite(betaNum) ? `${betaNum >= 0 ? "+" : ""}${betaNum.toFixed(2)}°C` : "--";
+    const wStr = Number.isFinite(Number(data.w_shrink)) ? Number(data.w_shrink).toFixed(3) : "--";
+    const qVal = Number.isFinite(Number(data.q_hat)) ? `${Number(data.q_hat).toFixed(2)}°C` : "--";
+    const zVal = Number.isFinite(Number(data.fingerprint_zscore))
+      ? `${Number(data.fingerprint_zscore) >= 0 ? "+" : ""}${Number(data.fingerprint_zscore).toFixed(2)}`
+      : "--";
+    const curve = data.calibrated_curve || [];
+    const mid = curve.find((c) => Number(c.cpu_load) === 50) || curve[Math.floor(curve.length / 2)];
+    const midStr = mid && mid.point != null && mid.lower != null && mid.upper != null
+      ? `${mid.point}°C [${mid.lower}, ${mid.upper}]`
+      : "--";
+    const st = data.health_status || "normal";
+    const stBadge = st === "normal"
+      ? `<span class="badge-test">${st} (z=${zVal})</span>`
+      : `<span class="badge-warn">${st} (z=${zVal})</span>`;
+    const targetName = data.label || data.host || sourceLabel || (data.cluster ? String(data.cluster).toUpperCase() : "--");
+
+    this.elC1Result.innerHTML = `
+      <div class="row"><span class="label">Target / Obs</span><span class="val">${targetName} · n=${data.n_observations ?? 0}</span></div>
+      <div class="row"><span class="label">Shrunk β / w</span><span class="val"><strong>${betaStr}</strong> · w=${wStr}</span></div>
+      <div class="row"><span class="label">Blended CQR q</span><span class="val">${qVal}</span></div>
+      <div class="row"><span class="label">50% load band</span><span class="val">${midStr}</span></div>
+      <div class="row"><span class="label">Fingerprint</span><span class="val">${stBadge}</span></div>
+    `;
+    if (this.elCanvasC1Curve) {
+      this._drawC1Curve(this.elCanvasC1Curve, curve);
+    }
+  }
+
+  _drawC1Curve(canvas, curve) {
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#10131a";
+    ctx.fillRect(0, 0, w, h);
+    if (!curve || !curve.length) return;
+
+    const all = curve.flatMap((c) => [c.lower, c.upper, c.point]).filter((v) => v != null);
+    if (!all.length) return;
+    const minV = Math.min(...all) - 1;
+    const maxV = Math.max(...all) + 1;
+    const xOf = (load) => 10 + (load / 100) * (w - 20);
+    const yOf = (v) => h - 14 - ((v - minV) / Math.max(0.1, maxV - minV)) * (h - 24);
+
+    ctx.fillStyle = "rgba(94, 201, 98, 0.22)";
+    ctx.beginPath();
+    curve.forEach((c, i) => (i === 0 ? ctx.moveTo(xOf(c.cpu_load), yOf(c.upper)) : ctx.lineTo(xOf(c.cpu_load), yOf(c.upper))));
+    for (let i = curve.length - 1; i >= 0; i--) ctx.lineTo(xOf(curve[i].cpu_load), yOf(curve[i].lower));
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = "#5ec962";
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    curve.forEach((c, i) => (i === 0 ? ctx.moveTo(xOf(c.cpu_load), yOf(c.point)) : ctx.lineTo(xOf(c.cpu_load), yOf(c.point))));
+    ctx.stroke();
+
+    ctx.fillStyle = "#aaa";
+    ctx.font = "10px sans-serif";
+    ctx.fillText("Calibrated C1 load curve (0–100%)", 6, 11);
   }
 }

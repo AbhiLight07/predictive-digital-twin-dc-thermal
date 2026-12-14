@@ -30,11 +30,16 @@ def test_demo_service_auto_fallback_and_endpoints(tmp_path):
 
     meta = client.get("/api/meta").json()
     t_min = meta["clusters"]["d1"]["replay_range"]["min"]
+    first_host = meta["clusters"]["d1"]["hosts"][0]["id"]
+    t_cmp = (pd.Timestamp(t_min) + pd.Timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     assert client.get(f"/api/snapshot?cluster=d1&t={t_min}&horizon=6").status_code == 200
+    assert client.get(f"/api/series?cluster=d1&host={first_host}&end={t_cmp}&horizon=6").status_code == 200
+    assert client.get(f"/api/compare?cluster=d1&t={t_cmp}&horizon=6").status_code == 200
     assert client.get(f"/api/alerts?cluster=d1&t={t_min}&mode=crc&delta=0.10").status_code == 200
     assert client.get("/api/alert-policy?cluster=d1&horizon=6").status_code == 200
     assert client.get("/api/fingerprints?cluster=d1").json()["n_hosts"] == 81
+    assert client.get("/api/onboard/latest").json()["available"] is False
 
     wi = client.post("/api/whatif", json={"cluster": "d1", "workload": {"cpu_load": 55.0}})
     assert wi.status_code == 200 and wi.json()["lower"] <= wi.json()["point"] <= wi.json()["upper"]
@@ -87,8 +92,14 @@ def test_live_viva_script_against_demo_app(tmp_path):
         "d1",
         obs,
         post_fn=lambda path, payload: client.post(path, json=payload).json(),
+        label="live-viva-laptop",
     )
     assert res["cluster"] == "d1"
+    assert res["label"] == "live-viva-laptop"
     assert res["n_observations"] == 4
     assert "beta_hat" in res and "health_status" in res
     assert len(res["calibrated_curve"]) == 11
+    latest = client.get("/api/onboard/latest").json()
+    assert latest["available"] is True
+    assert latest["result"]["beta_hat"] == res["beta_hat"]
+    assert latest["result"]["label"] == "live-viva-laptop"

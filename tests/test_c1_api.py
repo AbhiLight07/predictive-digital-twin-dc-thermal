@@ -143,3 +143,32 @@ def test_get_prometheus_metrics(c1_client):
             if active_family is not None:
                 seen_finished.add(active_family)
             active_family = name
+
+
+def test_c1_3d_ui_onboarding_and_fingerprint_controls():
+    web_dir = _REPO / "twin3d" / "web"
+    html = (web_dir / "index.html").read_text(encoding="utf-8")
+    api_js = (web_dir / "api.js").read_text(encoding="utf-8")
+    panel_js = (web_dir / "ui" / "panel.js").read_text(encoding="utf-8")
+    main_js = (web_dir / "main.js").read_text(encoding="utf-8")
+
+    for dom_id in (
+        "c1-section",
+        "c1-fp-summary",
+        "c1-fp-list",
+        "sel-c1-source",
+        "sel-c1-budget",
+        "btn-c1-onboard",
+        "c1-onboard-result",
+        "canvas-c1-curve",
+    ):
+        assert dom_id in html, f"Missing C1 UI DOM id {dom_id}"
+
+    assert "/api/fingerprints" in api_js
+    assert "/api/onboard" in api_js
+    assert "/api/onboard/latest" in api_js
+    assert "updateFingerprints" in panel_js and "updateC1OnboardResult" in panel_js
+    assert "refreshFingerprints" in main_js and "runC1Onboard" in main_js
+    # Ensure duplicate alert-mode listener inside seedWhatIfFromHost was removed
+    seed_block = panel_js.split("seedWhatIfFromHost(")[1].split("setMeta(")[0]
+    assert "addEventListener" not in seed_block

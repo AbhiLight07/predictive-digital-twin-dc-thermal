@@ -157,6 +157,10 @@ class DemoTwinEngine:
             return "VAL_CAL"
         return "TEST"
 
+    def history(self, host: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
+        hdata = self._data[self._data["Series"] == host]
+        return hdata[(hdata["Time"] >= start) & (hdata["Time"] <= end)].copy()
+
     def state(self, host: str, t: pd.Timestamp) -> HostState:
         sub = self._data[(self._data["Series"] == host) & (self._data["Time"] <= t)]
         if len(sub) == 0:

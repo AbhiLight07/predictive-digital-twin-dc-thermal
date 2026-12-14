@@ -224,6 +224,7 @@ class OnboardObservation(BaseModel):
 class OnboardRequest(BaseModel):
     cluster: str = "d1"
     host: Optional[str] = None
+    label: Optional[str] = None
     capacity: Optional[CapacityInput] = None
     observations: List[OnboardObservation] = Field(..., min_length=1)
     include_curve: bool = True
@@ -482,6 +483,7 @@ class Twin3DService:
         if onb_path.exists():
             with open(onb_path, encoding="utf-8") as f:
                 self._onboarding_c1 = json.load(f)
+        self._latest_onboard: Optional[dict] = None
 
         if engines is not None:
             for c, eng in engines.items():
@@ -906,6 +908,12 @@ class Twin3DService:
             cfg = getattr(eng, "_config", {}) or {}
             replay_cfg = cfg.get("replay", {"stride_minutes": 30, "sampling_interval_minutes": 10})
             test_start_iso = norm_boundaries.get("test_start") or cidx.time_min
+            if cidx.cache_sorted_times_ns:
+                non_empty = [int(arr[0]) for arr in cidx.cache_sorted_times_ns.values() if len(arr) > 0]
+                if non_empty:
+                    first_cache_iso = _to_iso(pd.Timestamp(min(non_empty), unit="ns"))
+                    if not test_start_iso or first_cache_iso > test_start_iso:
+                        test_start_iso = first_cache_iso
 
             clusters_meta[cid] = {
                 "cluster": cid,
@@ -1746,9 +1754,10 @@ class Twin3DService:
                     "upper": _r2(cal_his[i]),
                 })
 
-        return {
+        res_out = {
             "cluster": req.cluster,
             "host": req.host,
+            "label": req.label or req.host,
             "n_observations": len(req.observations),
             "capacity": {"cores": round(cores, 2), "ram_gb": round(ram_gb, 2)},
             "beta_hat": round(float(fit_res["beta_hat"]), 4),
@@ -1762,6 +1771,14 @@ class Twin3DService:
             "source_prior": priors_map[req.cluster],
             "calibrated_curve": curve,
             "note": "predictive, correlational - not causal; refresh q_hat on a rolling window after day 7",
+        }
+        self._latest_onboard = res_out
+        return res_out
+
+    def latest_onboard(self) -> dict:
+        return {
+            "available": self._latest_onboard is not None,
+            "result": self._latest_onboard,
         }
 
     def onboarding_fingerprints(self, cluster: str = "d1") -> dict:
@@ -1920,6 +1937,10 @@ def create_app(
     @fastapi_app.post("/api/onboard")
     def api_onboard(req: OnboardRequest):
         return svc.onboard_host(req)
+
+    @fastapi_app.get("/api/onboard/latest")
+    def api_onboard_latest():
+        return svc.latest_onboard()
 
     @fastapi_app.get("/api/fingerprints")
     def api_fingerprints(cluster: str = Query(default="d1")):

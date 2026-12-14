@@ -179,7 +179,32 @@ canvas.mini-chart { width: 100%; height: 68px; border: 1px solid #2b3242; border
     <canvas id="canvas-sensitivity" class="mini-chart" width="310" height="72"></canvas>
   </div>
 
-  <h3>Model Accuracy & Provenance</h3>
+  <h3>C1 Onboarding &amp; Fingerprints</h3>
+  <div id="c1-section" class="box-card">
+    <div class="subhead" style="margin-top:0;">Fleet 24h Thermal Fingerprints</div>
+    <div id="c1-fp-summary"><div class="muted">Loading fleet fingerprints...</div></div>
+    <div id="c1-fp-list" class="alert-list" style="max-height:92px;"></div>
+    <div class="subhead" style="margin-top:8px;">Few-Shot Empirical-Bayes Onboarding</div>
+    <div class="row" style="margin-bottom:4px;">
+      <select id="sel-c1-source" style="flex:1;">
+        <option value="selected" selected>Selected host trace</option>
+        <option value="shifted">Shifted rack bay (+8°C)</option>
+        <option value="live_api">Latest live API / laptop</option>
+      </select>
+    </div>
+    <div class="row" style="margin-bottom:4px;align-items:center;">
+      <select id="sel-c1-budget" style="flex:1;">
+        <option value="6">1 h burn-in (6 obs)</option>
+        <option value="36" selected>6 h burn-in (36 obs)</option>
+        <option value="144">24 h burn-in (144 obs)</option>
+      </select>
+      <button class="btn" id="btn-c1-onboard">Calibrate</button>
+    </div>
+    <div id="c1-onboard-result"><div class="muted">Click Calibrate to fit EB shrinkage + local CQR.</div></div>
+    <canvas id="canvas-c1-curve" class="mini-chart" width="310" height="72"></canvas>
+  </div>
+
+  <h3>Model Accuracy &amp; Provenance</h3>
   <div id="accuracy-panel" class="box-card"></div>
   <div class="box-card" style="margin-top:4px;">
     <div class="subhead">What the twin does not know</div>

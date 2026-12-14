@@ -108,4 +108,20 @@ export class TwinAPI {
       body: JSON.stringify(payload),
     });
   }
+
+  getFingerprints(cluster = "d1") {
+    return this._json(`/api/fingerprints?cluster=${encodeURIComponent(cluster)}`);
+  }
+
+  postOnboard(payload) {
+    return this._json("/api/onboard", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getLatestOnboard() {
+    return this._json("/api/onboard/latest");
+  }
 }

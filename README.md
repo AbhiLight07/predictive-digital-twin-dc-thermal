@@ -62,15 +62,32 @@ python scripts/data_audit.py data/raw/dataset2_combined.csv
 pytest -q
 ```
 
-### Run the 3D Predictive Digital Twin *(requires raw/interim data)*
+### Run the 3D Predictive Digital Twin
 
 ```bash
+# Option A: Full Melbourne dataset (requires raw CSVs converted once)
 python scripts/make_parquet.py      # convert raw CSVs to data/interim/
 python scripts/build_twin_cache.py  # ~109 s total (69.5 s D1 + 33.1 s D2)
 python scripts/run_twin3d.py
+
+# Option B: Compact 7-day real Melbourne slice (8.21 MB total)
+python scripts/build_demo_slice.py --days 7
+python scripts/run_twin3d.py --data-root data/demo --demo-mode real
+
+# Option C: Zero-data cloud fallback (uses real LightGBM planning + CRC + C1 priors)
+python scripts/run_twin3d.py --demo-mode synthetic
 ```
 
-Opens the FastAPI + offline Three.js 3D digital twin (`http://127.0.0.1:8000`) using trained models (`models/twin/`, already tracked in Git) and cached test forecasts (`data/twin_cache/`). See [docs/twin3d_user_guide.md](docs/twin3d_user_guide.md) and [docs/twin3d_demo_script.md](docs/twin3d_demo_script.md). Demo video: attach `docs/twin3d_demo.webm` to a GitHub Release (human uploads).
+Opens the FastAPI + offline Three.js 3D digital twin (`http://127.0.0.1:8000`) featuring:
+- **Dual-Scissor Compare Mode** (*Reality at `t` vs Twin forecast issued at `t - h`*) & CQR uncertainty halos
+- **CRC Risk-Dial Alert Policy (`GET /api/alert-policy`)** sweeping episode miss-rate $\delta$ vs `alerts/host/day`
+- **C1 Server Onboarding & Fleet Thermal Fingerprints (`POST /api/onboard`, `GET /api/fingerprints`, `GET /metrics`)** with live 3D Ghost projection
+- **Live Laptop Viva Onboarding Client:**
+  ```bash
+  python scripts/demo_onboard_laptop.py --url http://127.0.0.1:8000 --cluster d1 --samples 6 --cpu-spike-sec 3
+  ```
+
+See [docs/twin3d_user_guide.md](docs/twin3d_user_guide.md), [docs/twin3d_demo_script.md](docs/twin3d_demo_script.md), [docs/c1_product_api_guide.md](docs/c1_product_api_guide.md), and [docs/online_demo_deploy.md](docs/online_demo_deploy.md). Demo video: `docs/twin3d_demo.webm`.
 
 ### Run the Research Studio (Streamlit)
 
@@ -121,13 +138,18 @@ streamlit run app/research_studio.py
 ├── app/                        Streamlit apps
 │   ├── research_studio.py      Research Demonstration Studio
 │   └── streamlit_app.py        Deprecated legacy mock stub
-├── docs/                       Documentation
-│   ├── literature.md           Literature review table
-│   ├── protocol.md             Evaluation protocol description
-│   ├── decisions.md            Decision log
-│   ├── limitations.md          Known limitations
-│   ├── data_audit_report.md    Data audit findings
-│   └── paper/                  Paper draft
+├── docs/                       Documentation & pre-registered evaluations
+│   ├── synthesis/              Evidence status synthesis & claims register (P1)
+│   ├── litreview/              32-paper verified literature review & novelty analysis (P2)
+│   ├── c2_crc_alerting_evaluation.md       Conformal Risk-Controlled hotspot alerting (P3/P4)
+│   ├── c1_onboarding_evaluation.md         Empirical-Bayes few-shot onboarding & fingerprints (C1)
+│   ├── c6_load_aware_alerting_evaluation.md Load-aware CRC classifier negative ablation (P6)
+│   ├── p5_m100_gonogo.md                   Marconi100 ExaData empirical Go/No-Go audit (P5)
+│   ├── protocol.md             Frozen evaluation protocol description
+│   ├── decisions.md            Project decision & pre-registration log
+│   └── limitations.md          Known limitations & threats to validity
+├── reports/
+│   └── research_paper_draft.md Full empirical research paper manuscript
 ├── tests/                      Test suite
 │   ├── test_splits_no_leakage.py
 │   ├── test_features_no_future.py
